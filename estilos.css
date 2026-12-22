@@ -1,0 +1,59 @@
+:root { --fondo: #f6f6f4; --panel: #fff; --texto: #1a1a1a; --sutil: #666; --borde: #ddd; --acento: #1f5fbf; --peligro: #b3261e; }
+@media (prefers-color-scheme: dark) {
+  :root { --fondo: #161616; --panel: #222; --texto: #eee; --sutil: #aaa; --borde: #3a3a3a; --acento: #7aa7ff; --peligro: #ff8a80; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.4 -apple-system, Helvetica, Arial, sans-serif; background: var(--fondo); color: var(--texto); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--borde); }
+h1 { font-size: 20px; margin: 0; }
+#estado, .sutil { color: var(--sutil); font-size: 13px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 12px 16px; height: calc(100vh - 48px); }
+section { background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; min-height: 0; }
+.filtros { display: flex; gap: 6px; flex-wrap: wrap; }
+input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--borde); border-radius: 6px; padding: 6px 10px; }
+#q { flex: 1; min-width: 180px; }
+#lista { flex: 1; min-width: 140px; font-weight: 600; }
+button { cursor: pointer; }
+button:hover, button:focus-visible { border-color: var(--acento); }
+button.peligro { color: var(--peligro); }
+.sutil { margin: 6px 0; }
+.lista { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+.lista li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-top: 1px solid var(--borde); }
+ol.lista li { gap: 6px; }
+.asa { cursor: grab; color: var(--sutil); padding: 0 2px; user-select: none; }
+.pos { width: 3.4em; padding: 2px 4px; text-align: right; font-size: 13px; color: var(--sutil); }
+.pos::-webkit-inner-spin-button { display: none; }
+.arrastrando { opacity: .45; background: var(--fondo); }
+.info { flex: 1; min-width: 0; }
+.titulo { font-weight: 600; }
+.detalle { color: var(--sutil); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pendiente .titulo { font-style: italic; color: var(--peligro); }
+.acciones { display: flex; gap: 4px; }
+.acciones button, .acciones a, .acciones select { padding: 3px 8px; font-size: 13px; }
+a.abrir { color: var(--acento); border: 1px solid var(--borde); border-radius: 6px; text-decoration: none; }
+#aviso { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--texto); color: var(--fondo); padding: 8px 12px; border-radius: 8px; }
+#aviso button { background: transparent; color: inherit; border-color: currentColor; padding: 2px 8px; }
+#estado { flex: 1; }
+#texto-clave { width: 100%; }
+a.boton { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--borde); border-radius: 6px; padding: 6px 10px; text-decoration: none; }
+a.boton:hover, a.boton:focus-visible { border-color: var(--acento); }
+button.principal { background: var(--acento); color: var(--panel); border-color: var(--acento); }
+dialog { background: var(--panel); color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; max-width: 560px; width: calc(100% - 32px); }
+dialog h2 { font-size: 18px; margin: 0 0 8px; }
+dialog a { color: var(--acento); }
+.pasos { padding-left: 20px; margin: 0 0 10px; }
+.pasos li { margin-bottom: 4px; }
+dialog textarea { width: 100%; font: inherit; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: 6px 10px; }
+.casilla { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.botones { display: flex; justify-content: flex-end; gap: 6px; }
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); height: auto; } .lista { max-height: 60vh; } }
+.parejas { max-height: 50vh; margin: 8px 0; }
+.parejas select { width: 100%; margin-top: 4px; }
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+@media (max-width: 760px) {
+  input, select, textarea, .pos { font-size: 16px; }  /* con menos, el iPhone hace zoom al escribir */
+  .lista li { flex-wrap: wrap; }
+  .lista .info { flex-basis: 60%; }
+  .acciones { flex-wrap: wrap; }
+  .acciones button, .acciones a, .acciones select { padding: 7px 11px; font-size: 14px; }
+}

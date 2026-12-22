@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es-DO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f5fbf">
+<title>Mis canciones</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css?v=3">
+</head>
+<body>
+<header>
+  <h1>Mis canciones</h1>
+  <span id="estado" role="status"></span>
+  <a id="cancion-nueva" class="boton" href="editor.html">Canción nueva</a>
+  <button id="abrir-importar" type="button">Importar de iReal</button>
+  <button id="abrir-clave" type="button" title="Clave para tener las mismas playlists en todos tus equipos">Clave</button>
+</header>
+<main>
+  <section id="buscar" aria-label="Buscar canciones">
+    <div class="filtros">
+      <input id="q" type="search" placeholder="Buscar por canción o artista…" autocomplete="off" autofocus>
+      <select id="coleccion" aria-label="Colección"><option value="">Todas las colecciones</option></select>
+    </div>
+    <p id="cuenta" class="sutil"></p>
+    <ul id="resultados" class="lista"></ul>
+  </section>
+  <section id="playlist" aria-label="Playlist">
+    <div class="filtros">
+      <select id="lista" aria-label="Playlist"></select>
+      <button id="nueva" type="button">Nueva</button>
+      <button id="abrir-pegar" type="button" title="Pegar una lista de canciones y buscarles los acordes">Pegar lista</button>
+      <button id="renombrar" type="button">Renombrar</button>
+      <button id="borrar" type="button" class="peligro">Borrar</button>
+      <button id="abrir-exportar" type="button" title="Guardar los PDF de este setlist en una carpeta">Exportar PDF</button>
+    </div>
+    <p id="cuenta-lista" class="sutil"></p>
+    <ol id="items" class="lista"></ol>
+  </section>
+</main>
+<dialog id="importar" aria-labelledby="importar-titulo">
+  <form id="form-importar" method="dialog">
+    <h2 id="importar-titulo">Importar lista de iReal Pro</h2>
+    <ol class="pasos">
+      <li>Abre los <a href="https://forums.irealpro.com/" target="_blank" rel="noopener">foros de iReal Pro</a> y busca la lista o el tema que quieres.</li>
+      <li>Haz clic derecho en el enlace de la lista y elige «Copiar enlace». También sirve copiar la dirección de la página del tema: se bajan todas las canciones de ese tema.</li>
+      <li>Pégalo aquí y toca «Importar».</li>
+    </ol>
+    <textarea id="texto-importar" rows="3" aria-label="Enlace o dirección del foro" placeholder="irealb://…  o  https://forums.irealpro.com/threads/…" required></textarea>
+    <p id="estado-importar" class="sutil" role="status"></p>
+    <div class="botones">
+      <button id="cerrar-importar" type="button">Cerrar</button>
+      <button id="hacer-importar" type="submit" class="principal">Importar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="pegar" aria-labelledby="pegar-titulo">
+  <form id="form-pegar" method="dialog">
+    <h2 id="pegar-titulo">Pegar una lista de canciones</h2>
+    <p class="sutil">Una canción por línea (puede llevar el artista). Te busco la que más se parece y le pongo sus acordes. Las que salen en rojo, revísalas antes de agregar.</p>
+    <textarea id="texto-pegar" rows="6" aria-label="Lista de canciones" placeholder="Bésame mucho&#10;Sabor a mí - Luis Miguel&#10;Autumn leaves"></textarea>
+    <div class="botones"><button id="buscar-pegar" type="button">Buscar</button></div>
+    <ol id="parejas" class="lista parejas"></ol>
+    <p id="estado-pegar" class="sutil" role="status"></p>
+    <div class="botones">
+      <button id="cerrar-pegar" type="button">Cerrar</button>
+      <button id="agregar-pegar" type="submit" class="principal" disabled>Agregar a la playlist</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="exportar" aria-labelledby="exportar-titulo">
+  <form id="form-exportar" method="dialog">
+    <h2 id="exportar-titulo">Exportar los PDF del setlist</h2>
+    <p class="sutil">Cada canción sale en el tono del setlist. Se guardan una por una, en el orden del setlist.</p>
+    <label class="casilla"><input id="con-numero" type="checkbox" checked> Ponerle el número de orden al nombre («01 - Título (Tono).pdf»)</label>
+    <p id="estado-exportar" class="sutil" role="status"></p>
+    <div class="botones">
+      <button id="cerrar-exportar" type="button">Cerrar</button>
+      <button id="hacer-exportar" type="submit" class="principal">Elegir carpeta y exportar</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="clave" aria-labelledby="clave-titulo">
+  <form id="form-clave" method="dialog">
+    <h2 id="clave-titulo">Clave de tus canciones</h2>
+    <p class="sutil">Pega aquí tu clave. Se pone una sola vez en cada equipo y sirve para tener las mismas canciones y playlists en todos.</p>
+    <input id="texto-clave" type="password" aria-label="Clave" placeholder="github_pat_…" autocomplete="current-password" required>
+    <p id="estado-clave" class="sutil" role="status"></p>
+    <div class="botones">
+      <button id="olvidar-clave" type="button" class="peligro">Quitar de este equipo</button>
+      <button id="cerrar-clave" type="button">Cerrar</button>
+      <button id="hacer-clave" type="submit" class="principal">Entrar</button>
+    </div>
+  </form>
+</dialog>
+<div id="aviso" role="status" hidden><span id="aviso-texto"></span> <button id="deshacer" type="button">Deshacer</button></div>
+<script src="busqueda.js?v=3"></script>
+<script src="acordes.js?v=3"></script>
+<script src="ireal.js?v=3"></script>
+<script src="nube.js?v=3"></script>
+<script src="app.js?v=3"></script>
+</body>
+</html>

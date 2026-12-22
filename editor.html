@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es-DO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com">
+<meta name="robots" content="noindex">
+<title>Editar canción</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css?v=3">
+<link rel="stylesheet" href="editor.css?v=3">
+</head>
+<body>
+<header class="cabecera">
+  <h1 id="titulo-cabecera">Canción nueva</h1>
+  <span id="estado" class="sutil" role="status"></span>
+</header>
+
+<div class="barra" id="barra-superior">
+  <button type="button" data-accion="deshacer" title="Deshacer (Ctrl/Cmd + Z)">Deshacer</button>
+  <button type="button" data-accion="guardar" class="principal">Guardar</button>
+  <button type="button" data-accion="volver">Volver a la lista</button>
+  <button type="button" data-accion="original" hidden>Volver al original</button>
+  <button type="button" data-accion="borrar" class="peligro" hidden>Borrar canción</button>
+</div>
+
+<main id="editor">
+  <section class="campos" aria-label="Datos de la canción">
+    <label>Título <input id="campo-titulo" type="text"></label>
+    <label>Artista <input id="campo-artista" type="text"></label>
+    <label>Estilo <input id="campo-estilo" type="text"></label>
+    <label>Tempo <input id="campo-tempo" type="text"></label>
+    <label>Tono raíz <select id="campo-tono"></select></label>
+    <p class="ayuda">Cambiar el tono raíz no cambia los acordes: solo indica en qué tono está la canción, para transportar y ver los grados bien.</p>
+  </section>
+
+  <section class="hoja" aria-label="Compases">
+    <div id="cuadricula" class="cuadricula"></div>
+  </section>
+
+  <div class="lateral">
+    <section class="teclado" aria-label="Teclado de acordes">
+      <div class="fila-teclas">
+        <button type="button" class="tecla nota" data-nota="C">C</button>
+        <button type="button" class="tecla nota" data-nota="D">D</button>
+        <button type="button" class="tecla nota" data-nota="E">E</button>
+        <button type="button" class="tecla nota" data-nota="F">F</button>
+        <button type="button" class="tecla nota" data-nota="G">G</button>
+        <button type="button" class="tecla nota" data-nota="A">A</button>
+        <button type="button" class="tecla nota" data-nota="B">B</button>
+      </div>
+      <div class="fila-teclas">
+        <button type="button" class="tecla" id="btn-bemol" title="Bemol a la nota">b</button>
+        <button type="button" class="tecla" id="btn-sostenido" title="Sostenido a la nota">#</button>
+        <button type="button" class="tecla" id="btn-barra" title="La siguiente nota es el bajo">/</button>
+        <button type="button" class="tecla" id="btn-nc" title="Sin acorde">N.C.</button>
+        <button type="button" class="tecla" id="btn-quitar" title="Quitar el último acorde" aria-label="Quitar el último acorde">⌫</button>
+        <button type="button" class="tecla" id="btn-siguiente" title="Ir al siguiente compás (Enter)">Siguiente ›</button>
+      </div>
+      <div class="fila-teclas" aria-label="Escribir calidad">
+        <button type="button" class="tecla" data-tecla="-">-</button>
+        <button type="button" class="tecla" data-tecla="o">o</button>
+        <button type="button" class="tecla" data-tecla="h">ø</button>
+        <button type="button" class="tecla" data-tecla="^">Δ</button>
+        <button type="button" class="tecla" data-tecla="+">+</button>
+        <button type="button" class="tecla" data-tecla="1">1</button>
+        <button type="button" class="tecla" data-tecla="2">2</button>
+        <button type="button" class="tecla" data-tecla="3">3</button>
+        <button type="button" class="tecla" data-tecla="4">4</button>
+        <button type="button" class="tecla" data-tecla="5">5</button>
+        <button type="button" class="tecla" data-tecla="6">6</button>
+        <button type="button" class="tecla" data-tecla="7">7</button>
+        <button type="button" class="tecla" data-tecla="8">8</button>
+        <button type="button" class="tecla" data-tecla="9">9</button>
+        <button type="button" class="tecla" data-tecla="sus">sus</button>
+        <button type="button" class="tecla" data-tecla="add">add</button>
+        <button type="button" class="tecla" data-tecla="alt">alt</button>
+      </div>
+      <details class="mas">
+        <summary>Calidades del acorde</summary>
+        <div id="calidades" class="calidades"></div>
+      </details>
+      <p id="mensaje" class="sutil" role="status"></p>
+    </section>
+
+    <section class="herramientas" aria-label="Herramientas del compás">
+      <h2 id="tit-compas">Compás 1 de 8</h2>
+      <label>Sección
+        <input id="sel-seccion" type="text" list="lista-secciones" maxlength="16">
+      </label>
+      <datalist id="lista-secciones"></datalist>
+      <label>Compás
+        <select id="sel-compas"></select>
+      </label>
+      <label>Barra izquierda
+        <select id="sel-izq"></select>
+      </label>
+      <label>Barra derecha
+        <select id="sel-der"></select>
+      </label>
+      <label>Casilla
+        <select id="sel-casilla"></select>
+      </label>
+      <div class="fila-teclas">
+        <label class="chk"><input type="checkbox" id="chk-segno"> Segno §</label>
+        <label class="chk"><input type="checkbox" id="chk-coda"> Coda ⊕</label>
+        <label class="chk"><input type="checkbox" id="chk-fermata"> Fermata 𝄐</label>
+      </div>
+      <button type="button" id="btn-repite" aria-pressed="false">% Repetir compás</button>
+      <label>Comentario
+        <input id="inp-comentario" type="text" maxlength="60">
+      </label>
+      <div class="fila-teclas">
+        <button type="button" id="btn-insertar-antes">Insertar compás antes</button>
+        <button type="button" id="btn-insertar-despues">Insertar compás después</button>
+        <button type="button" id="btn-borrar-compas" class="peligro">Borrar compás</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="barra" id="barra-inferior">
+  <button type="button" data-accion="guardar" class="principal">Guardar</button>
+  <button type="button" data-accion="volver">Volver a la lista</button>
+</div>
+
+<script src="acordes.js?v=3"></script>
+<script src="ireal.js?v=3"></script>
+<script src="nube.js?v=3"></script>
+<script src="editor.js?v=3"></script>
+</body>
+</html>

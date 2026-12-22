@@ -1,0 +1,65 @@
+/* Mismo estilo que ireal_a_pdf.py y visor.py */
+@page { size: Letter; margin: 12mm 12mm; }
+body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #111; background: #fff; margin: 0; }
+h1 { font-size: 26px; margin: 0; }
+.sub { font-size: 13px; color: #444; margin: 2px 0 8px; }
+.meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.meta span { border: 1.5px solid #111; border-radius: 6px; padding: 2px 9px; font-size: 13px; }
+.meta .tono { font-weight: 700; background: #111; color: #fff; }
+.fila { display: grid; grid-template-columns: 42px repeat(4, 1fr); margin-top: var(--gap); }
+.sec { font-weight: 800; font-size: 11px; align-self: start; margin-top: 4px; }
+.sec b { display: inline-block; border: 1.8px solid #111; padding: 0 4px; min-width: 12px; text-align: center; }
+.m { position: relative; height: var(--alto); border-left: 1.5px solid #111; display: flex;
+     align-items: center; justify-content: space-around; padding: 0 10px 0 8px; }
+.m.ult { border-right: 1.5px solid #111; }
+.m.i-doble, .m.i-rep { border-left: 4.5px double #111; }
+.m.d-doble, .m.d-rep { border-right: 4.5px double #111; }
+.m.d-fin { border-right: 5px solid #111; }
+.m.i-rep::before { content: ":"; position: absolute; left: 2px; font-weight: 900; font-size: 20px; }
+.m.d-rep::after { content: ":"; position: absolute; right: 2px; font-weight: 900; font-size: 20px; }
+.ac { font-size: var(--ac); white-space: nowrap; text-align: center; line-height: 1; }
+.raiz { font-weight: 700; }
+.ac sup { font-size: .6em; font-weight: 600; }
+.bajo { font-size: .75em; font-weight: 600; }
+.alt { display: block; font-size: .5em; color: #555; margin-bottom: 2px; }
+.rep { font-size: 26px; font-weight: 700; }
+.casilla { position: absolute; top: -2px; left: -1px; right: 30%; border-top: 1.5px solid #111;
+           border-left: 1.5px solid #111; height: 7px; font-size: 10px; padding-left: 3px; }
+.marca { position: absolute; top: -3px; left: 14px; font-size: 13px; font-weight: 700; }
+.tiempo { position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+          font-size: 11px; font-weight: 800; line-height: .95; text-align: center; }
+.com { position: absolute; bottom: -1px; left: 6px; right: 2px; font-size: 9.5px; font-style: italic;
+       color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pie { font-size: 10px; color: #777; margin-top: 12px; }
+.seccion { margin-top: 12px; }
+.seccion h2 { font-size: 14px; margin: 0 0 4px; }
+.compases { display: grid; grid-template-columns: repeat(4, 1fr); border-left: 1.5px solid #111; }
+.compases div { border-right: 1.5px solid #111; border-bottom: 1px solid #ddd; padding: 8px 6px;
+                font-size: 19px; font-weight: 700; text-align: center; }
+.pista { font-size: 12px; color: #555; font-style: italic; margin-top: 3px; }
+.propia .pie { font-size: 12px; color: #555; margin-top: 14px; }
+
+.barra { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 0 0 12px; font-size: 14px; }
+.barra a { border: 1px solid #bbb; border-radius: 6px; padding: 3px 8px; color: #111; text-decoration: none; }
+.barra a.si, .barra button.si { background: #111; color: #fff; border-color: #111; font-weight: 700; }
+.barra button { border: 1px solid #bbb; border-radius: 6px; padding: 3px 8px; color: #111; background: #fff;
+                font: inherit; cursor: pointer; }
+.barra .sep { width: 12px; }
+.barra .eti { color: #555; margin-right: 2px; }
+@media print { .barra { display: none; } }
+@media screen { body { max-width: 900px; margin: 12px auto; padding: 0 16px; } }
+
+@media screen {
+  body { padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); margin: 0 auto; }
+}
+@media screen and (max-width: 600px) {
+  body { padding-left: 8px; padding-right: 8px; }
+  .barra a, .barra button { padding: 8px 10px; }
+  .fila { grid-template-columns: 20px repeat(4, minmax(0, 1fr)); }
+  .sec b { padding: 0 2px; min-width: 9px; }
+  .m { padding: 0 3px; }
+  .ac { font-size: min(var(--ac), 4vw); }
+  .compases div { font-size: 15px; padding: 8px 2px; }
+}
+@media print { .hoja + .hoja { break-before: page; } }
+@media screen { .hoja + .hoja { margin-top: 48px; } }
