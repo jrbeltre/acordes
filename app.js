@@ -4,82 +4,90 @@ const $ = (id) => document.getElementById(id);
 const MAX_RESULTADOS = 200;
 // Fuera de la Mac la canción abre en la misma ventana (una app instalada no tiene pestañas).
 const VENTANA = EN_MAC ? { target: "_blank", rel: "noopener" } : {};
-const PAGINA_VER = EN_MAC ? "/ver?" : "ver.html?";
 let canciones = [], porRuta = new Map(), playlists = [], actual = null, deshacer = null, temporizador = null, pendiente = false;
 
+const recordar = (k, v) => sessionStorage.setItem("acordes." + k, v);
+const recordado = (k) => sessionStorage.getItem("acordes." + k);
+
 function detalleDe(c) {
-  return [c.artista, c.estilo, c.tono && "Tono " + c.tono, c.coleccion, c.oculta ? c.tipo : null]
+  return [c.artista, c.tono && "Tono " + c.tono, c.estilo, c.coleccion, c.oculta ? c.tipo : null]
     .filter(Boolean).join(" · ");
 }
 
-function botonAbrir(c, semitonos = 0) {
-  return el("a", { className: "abrir", href: PAGINA_VER + new URLSearchParams({ ruta: c.ruta, semitonos }),
-    ...VENTANA, textContent: "Ver", title: "Ver con cambio de tono y grados" });
+// ---------- Qué se puede hacer con una canción: { texto, icono, href o accion… }, para el menú «⋯» ----------
+function direccionVer(c, p, i) {
+  return "ver.html?" + new URLSearchParams({ ruta: c.ruta, ...(p ? { lista: p.id, item: i } : { semitonos: 0 }) });
 }
 
 // Fuera de la Mac el PDF lo hace el propio equipo, desde su ventana de imprimir.
-const pdfAqui = (q) => el("a", { className: "abrir", href: "ver.html?" + new URLSearchParams({ ...q, pdf: 1 }), textContent: "PDF" });
-
-function botonPdf(c) {
-  if (!EN_MAC) return pdfAqui({ ruta: c.ruta, semitonos: 0 });
-  if (c.pdf === false) return el("span", { className: "sutil", textContent: "PDF en camino", title: "El PDF se está haciendo; recarga en un rato" });
-  return el("a", { className: "abrir", href: "/" + (c.pdf_ruta || c.ruta).split("/").map(encodeURIComponent).join("/"),
-    target: "_blank", rel: "noopener", textContent: "PDF" });
+function opcionPdf(c, it, p, i) {
+  if (c.archivo) return null;
+  const o = { texto: "PDF", icono: "imprimir" };
+  if (!EN_MAC) return { ...o, href: "ver.html?" + new URLSearchParams({ ruta: c.ruta, ...(p ? { lista: p.id, item: i } : { semitonos: 0 }), pdf: 1 }) };
+  const tono = p && tonoSetlist(c, it);
+  if (tono && corrimiento(c, it) !== 0) return { ...o, nueva: true, href: "/pdf?" + new URLSearchParams({ ruta: c.ruta, tono }) };
+  if (c.pdf === false) return { ...o, texto: "PDF en camino", apagado: true };
+  return { ...o, nueva: true, href: "/" + (c.pdf_ruta || c.ruta).split("/").map(encodeURIComponent).join("/") };
 }
+
+const opcionEditar = (c) => (c.archivo ? null : { texto: "Editar", icono: "editar", href: "editor.html?" + new URLSearchParams({ ruta: c.ruta }) });
+
+// En pantallas anchas, PDF y Editar van también a la vista.
+const aLaVista = (o) => (!o || o.apagado ? null : el("a", { className: "boton extra", href: o.href, ...(o.nueva && VENTANA), textContent: o.texto }));
+
+const nombreYDetalle = (titulo, detalle) => [div("titulo", titulo), div("detalle", detalle)];
 
 // ---------- Tono de cada canción en el setlist ----------
-// Selector del tono en que se toca la canción en este setlist (la canción guardada no cambia).
-function selectorTono(c, it) {
-  const t = leerTono(c.tono);
-  if (!t) return null;
-  const nombres = t.menor ? MENORES : MAYORES, s = corrimiento(c, it);
-  const sel = el("select", { title: "Tono en que se toca en este setlist", ariaLabel: "Tono en este setlist" },
-    ...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => {
-      const n = nombres[(t.pc + k + 12) % 12];
-      return el("option", { value: n, textContent: k === 0 ? n + " (original)" : n, selected: k === s });
-    }));
-  sel.onchange = () => { it.tono = sel.value; delete it.semitonos; guardar(); pintarPlaylists(); };
-  return sel;
-}
-
-function botonVerSetlist(c, p, i) {
-  return el("a", { className: "abrir", href: PAGINA_VER + new URLSearchParams({ ruta: c.ruta, lista: p.id, item: i }),
-    ...VENTANA, textContent: "Ver", title: "Ver en el tono de este setlist" });
-}
-
 // Nombre del tono en que va la canción en este setlist (null si no se entiende el tono de la canción).
 function tonoSetlist(c, it) {
   const t = leerTono(c.tono);
-  return t && (t.menor ? MENORES : MAYORES)[(t.pc + corrimiento(c, it) + 12) % 12];
+  return t && nombreTono(t.pc + corrimiento(c, it), t.menor);
 }
 
-function botonPdfSetlist(c, it, p, i) {
-  if (!EN_MAC) return pdfAqui({ ruta: c.ruta, lista: p.id, item: i });
-  const tono = tonoSetlist(c, it);
-  if (!tono || corrimiento(c, it) === 0) return botonPdf(c);
-  return el("a", { className: "abrir", href: "/pdf?" + new URLSearchParams({ ruta: c.ruta, tono }),
-    target: "_blank", rel: "noopener", textContent: "PDF", title: "PDF en " + tono + " (la primera vez tarda unos segundos)" });
+// Botón con el tono en que se toca la canción en este setlist (la canción guardada no cambia).
+function botonTono(c, it) {
+  const tono = tonoSetlist(c, it), s = corrimiento(c, it);
+  if (!tono) return null;
+  return el("button", { type: "button", className: "tono-boton" + (s ? " cambiado" : ""), textContent: tono, title: "Tono en que se toca en este setlist",
+    ariaLabel: `Tono de «${c.titulo}» en este setlist: ${tono}`, onclick: async (e) => {
+      const nuevo = await pedirTono(`Tono de «${c.titulo}»`, c.tono, s, e.currentTarget);
+      if (nuevo === null || nuevo === s) return;
+      const t = leerTono(c.tono);
+      conDeshacer(`«${c.titulo}» queda en ${nombreTono(t.pc + nuevo, t.menor)}`, () => { it.tono = nombreTono(t.pc + nuevo, t.menor); delete it.semitonos; });
+    } });
 }
 
-function botonEditar(c) {
-  return el("a", { className: "abrir", href: "editor.html?" + new URLSearchParams({ ruta: c.ruta }),
-    textContent: "Editar", title: c.editada ? "Editar (ya tiene cambios tuyos)" : "Editar acordes y tono raíz" });
+// ---------- Teléfono: una pantalla a la vez ----------
+function irA(vista) {
+  document.body.dataset.vista = vista;
+  recordar("vista", vista);
+  for (const b of document.querySelectorAll("[data-ir]")) b.setAttribute("aria-current", String(b.dataset.ir === vista));
 }
 
 // ---------- Búsqueda ----------
+const cuantas = (n) => `${n} ${n === 1 ? "canción" : "canciones"}`;
+
 function buscar() {
   const col = $("coleccion").value;
   const hallados = buscarEn(canciones.filter((c) => !c.oculta && (!col || c.coleccion === col)), $("q").value);
   const lista = $("resultados");
-  lista.replaceChildren(...hallados.slice(0, MAX_RESULTADOS).map((c) => el("li", {},
-    el("div", { className: "info" }, el("div", { className: "titulo", textContent: c.titulo }),
-      el("div", { className: "detalle", textContent: detalleDe(c) })),
-    el("div", { className: "acciones" }, botonAbrir(c), botonPdf(c), botonEditar(c),
-      el("button", { type: "button", textContent: "+ Agregar", title: "Agregar a la playlist abierta",
-        onclick: () => agregar(c) })))));
+  recordar("q", $("q").value);
+  recordar("coleccion", col);
+  lista.replaceChildren(...hallados.slice(0, MAX_RESULTADOS).map((c) => {
+    const pdf = opcionPdf(c), editar = opcionEditar(c);
+    return el("li", {}, el("a", { className: "info", href: direccionVer(c), title: "Ver «" + c.titulo + "»" }, ...nombreYDetalle(c.titulo, detalleDe(c))),
+      aLaVista(pdf), aLaVista(editar),
+      botonIcono("alista", `Agregar «${c.titulo}» a la playlist abierta`, { className: "solo-icono pone", onclick: () => agregar(c) }),
+      botonIcono("puntos", `Más opciones de «${c.titulo}»`, { onclick: (e) => abrirMenu(c.titulo, [
+        { texto: "Ver", icono: "nota", href: direccionVer(c) }, pdf, editar,
+        { texto: "Agregar a la playlist", icono: "alista", accion: () => agregar(c) },
+        c.archivo && { texto: "Borrar archivo", icono: "borrar", peligro: true, accion: () => quitarArchivo(c) }], e.currentTarget) }));
+  }));
   $("cuenta").textContent = hallados.length > MAX_RESULTADOS
-    ? `${hallados.length} canciones (se muestran ${MAX_RESULTADOS}; escribe más para afinar)`
-    : `${hallados.length} canciones`;
+    ? `${hallados.length.toLocaleString("es-DO")} canciones · salen ${MAX_RESULTADOS}`
+    : cuantas(hallados.length);
+  if (!hallados.length) lista.append(el("li", { className: "vacio" }, el("p", { textContent: canciones.length
+    ? "No encontré ninguna. Prueba con menos palabras o con otra colección." : "Todavía no hay canciones en este equipo. Pon tu clave o agrega una con «+ Canción»." })));
 }
 
 // ---------- Playlists ----------
@@ -120,7 +128,7 @@ async function sincronizarAhora() {
       await guardarPlaylists(playlists);
     }
     if (cambiaron) { canciones = await leerCanciones(); indexar(); buscar(); }
-    if (!arrastrada && (cambiaron || !igual(unida, enviada))) pintarPlaylists();
+    if (!arrastre && (cambiaron || !igual(unida, enviada))) pintarPlaylists();
     $("estado").textContent = "Sincronizado";
   } catch (e) {
     $("estado").textContent = e instanceof ErrorNube ? `Guardado aquí. Falta sincronizar: ${e.message}` : "No se pudo sincronizar";
@@ -173,10 +181,10 @@ function conDeshacer(texto, accion) {
 
 function playlistActual() { return playlists.find((p) => p.id === actual); }
 
-function nueva() {
-  const nombre = prompt("Nombre de la playlist nueva (por ejemplo, el evento y la fecha):");
-  if (!nombre || !nombre.trim()) return null;
-  const p = { id: "p" + Date.now(), nombre: nombre.trim(), items: [] };
+async function nueva() {
+  const nombre = await pedirDato("Nueva playlist", "Nombre (por ejemplo, el evento y la fecha)", "", "Crear");
+  if (!nombre) return null;
+  const p = { id: "p" + Date.now(), nombre, items: [] };
   playlists.push(p);
   actual = p.id;
   guardar();
@@ -184,13 +192,9 @@ function nueva() {
   return p;
 }
 
-function agregar(c) {
-  const p = playlistActual() || nueva();
-  if (!p) return;
-  p.items.push({ cancion: c.ruta });
-  guardar();
-  pintarPlaylists();
-  $("estado").textContent = `Agregada a «${p.nombre}»`;
+async function agregar(c) {
+  const p = playlistActual() || await nueva();
+  if (p) conDeshacer(`Agregada a «${p.nombre}»`, () => p.items.push({ cancion: c.ruta }));
 }
 
 function mover(i, paso) {
@@ -199,6 +203,13 @@ function mover(i, paso) {
   [items[i], items[j]] = [items[j], items[i]];
   guardar();
   pintarPlaylists();
+  $("items").children[j].querySelector(".asa").focus();
+}
+
+async function pedirLugar(i, titulo) {
+  const total = playlistActual().items.length;
+  const n = parseInt(await pedirDato(`Mover «${titulo}»`, `Lugar (de 1 a ${total})`, i + 1, "Mover", { type: "number", inputMode: "numeric", min: 1, max: total }), 10);
+  if (!Number.isNaN(n)) llevar(i, n - 1, titulo);
 }
 
 // Lleva la canción del lugar `de` al lugar `a` (empezando en 0), con «Deshacer».
@@ -209,82 +220,88 @@ function llevar(de, a, titulo) {
   conDeshacer(`Moviste «${titulo}» al lugar ${a + 1}`, () => items.splice(a, 0, ...items.splice(de, 1)));
 }
 
-// ---------- Arrastrar y soltar: la lista se reacomoda mientras arrastras ----------
-let arrastrada = null, desde = -1;
-
-function renumerar() {
-  [...$("items").children].forEach((li, k) => { li.querySelector(".pos").value = k + 1; });
-}
+// ---------- Arrastrar con el dedo o el ratón: la lista se reacomoda mientras arrastras ----------
+let arrastre = null;  // { li, desde, y, y0, movida }
 
 function empezarArrastre(e, li, i) {
-  arrastrada = li;
-  desde = i;
-  e.dataTransfer.effectAllowed = "move";
-  e.dataTransfer.setData("text/plain", "");
-  requestAnimationFrame(() => li.classList.add("arrastrando"));
+  if (e.button || arrastre) return;
+  arrastre = { li, desde: i, y: e.clientY, y0: e.clientY, movida: false };
+  li.arrastrada = false;
 }
 
-function sobreLista(e) {
-  if (!arrastrada) return;
-  e.preventDefault();
-  const li = e.target.closest("#items > li");
-  if (!li || li === arrastrada) return;
-  const r = li.getBoundingClientRect();
-  li.parentNode.insertBefore(arrastrada, e.clientY < r.top + r.height / 2 ? li : li.nextSibling);
-  renumerar();
+function seguirArrastre(e) {
+  if (!arrastre) return;
+  arrastre.y = e.clientY;
+  if (arrastre.movida || Math.abs(arrastre.y - arrastre.y0) < 6) return;
+  arrastre.movida = arrastre.li.arrastrada = true;
+  arrastre.li.classList.add("arrastrando");
+  requestAnimationFrame(acomodar);
+}
+
+// Se mueven las vecinas, no la que llevas: así el dedo no la suelta. Cerca del borde, la lista se desplaza sola.
+function acomodar() {
+  if (!arrastre) return;
+  const { li, y } = arrastre, lista = $("items"), r = lista.getBoundingClientRect(), medio = (x) => { const c = x.getBoundingClientRect(); return c.top + c.height / 2; };
+  if (y < r.top + 48) lista.scrollTop -= 9; else if (y > r.bottom - 48) lista.scrollTop += 9;
+  while (li.previousElementSibling && y < medio(li.previousElementSibling)) li.after(li.previousElementSibling);
+  while (li.nextElementSibling && y > medio(li.nextElementSibling)) li.before(li.nextElementSibling);
+  [...lista.children].forEach((x, k) => { x.querySelector(".num").textContent = k + 1; });
+  requestAnimationFrame(acomodar);
 }
 
 function terminarArrastre(soltada) {
-  if (!arrastrada) return;
-  const li = arrastrada, a = [...$("items").children].indexOf(li);
-  arrastrada.classList.remove("arrastrando");
-  arrastrada.draggable = false;
-  arrastrada = null;
+  if (!arrastre) return;
+  const { li, desde, movida } = arrastre, a = [...$("items").children].indexOf(li);
+  arrastre = null;
+  if (!movida) return;
   if (soltada) llevar(desde, a, li.querySelector(".titulo").textContent);
-  else pintarPlaylists();  // se canceló (Esc o fuera de la lista): vuelve como estaba
+  else pintarPlaylists();  // se canceló: vuelve como estaba
 }
 
 function pintarPlaylists() {
   const sel = $("lista");
   sel.replaceChildren(...playlists.map((p) => el("option", { value: p.id, textContent: p.nombre })));
   if (!playlistActual()) actual = playlists[0]?.id ?? null;
+  local.guardar("abierta", actual);
   sel.value = actual ?? "";
-  for (const id of ["renombrar", "borrar", "lista", "abrir-exportar"]) $(id).disabled = !actual;
-  const p = playlistActual();
-  if (!p) {
-    $("cuenta-lista").textContent = "Todavía no hay playlists. Toca «Nueva» o «+ Agregar» en una canción.";
-    $("items").replaceChildren();
-    return;
-  }
-  const faltan = p.items.filter((it) => !porRuta.has(it.cancion)).length;
-  $("cuenta-lista").textContent = `${p.items.length} canciones` + (faltan ? ` · ${faltan} sin PDF` : "");
-  $("items").replaceChildren(...p.items.map((it, i) => {
-    const c = porRuta.get(it.cancion);
-    const titulo = c ? c.titulo : (it.texto || it.cancion);
-    const detalle = [c ? detalleDe(c) : "Sin PDF todavía", it.nota].filter(Boolean).join(" · ");
-    const pos = el("input", { className: "pos", type: "number", min: 1, max: p.items.length, value: i + 1,
-      title: "Escribe el número del lugar y pulsa Enter", ariaLabel: `Lugar de «${titulo}» en el setlist` });
-    pos.onchange = () => { const n = parseInt(pos.value, 10); Number.isNaN(n) ? (pos.value = i + 1) : llevar(i, n - 1, titulo); };
-    pos.onkeydown = (e) => { if (e.key === "Enter") pos.blur(); };
-    const asa = el("span", { className: "asa", textContent: "⠿", title: "Arrastra para mover", ariaHidden: "true" });
-    const li = el("li", { className: c ? "" : "pendiente" }, asa, pos,
-      el("div", { className: "info" }, el("div", { className: "titulo", textContent: titulo }),
-        el("div", { className: "detalle", textContent: detalle, title: detalle })),
-      el("div", { className: "acciones" },
-        c ? selectorTono(c, it) : null,
-        c ? botonVerSetlist(c, p, i) : null, c ? botonPdfSetlist(c, it, p, i) : el("button", { type: "button", textContent: "Buscar",
-          onclick: () => { $("q").value = titulo; $("coleccion").value = ""; buscar(); $("q").focus(); } }),
-        c ? botonEditar(c) : null,
-        el("button", { type: "button", textContent: "↑", title: "Subir", ariaLabel: "Subir", onclick: () => mover(i, -1) }),
-        el("button", { type: "button", textContent: "↓", title: "Bajar", ariaLabel: "Bajar", onclick: () => mover(i, 1) }),
-        el("button", { type: "button", className: "peligro", textContent: "Quitar",
-          onclick: () => conDeshacer(`Quitaste «${titulo}»`, () => p.items.splice(i, 1)) })));
-    asa.onmousedown = () => { li.draggable = true; };
-    asa.onmouseup = () => { if (!arrastrada) li.draggable = false; };
-    li.ondragstart = (e) => empezarArrastre(e, li, i);
-    li.ondragend = () => terminarArrastre(false);
-    return li;
-  }));
+  const p = playlistActual(), n = p?.items.length || 0;
+  sel.disabled = !p;
+  $("nombre-vista").textContent = n ? `Playlist · ${n}` : "Playlist";
+  $("items").hidden = !n;
+  $("vacio").hidden = !!n;
+  $("nueva").hidden = !!p;
+  $("texto-vacio").textContent = p ? "Esta playlist está vacía. Busca una canción y agrégala, o pega una lista completa."
+    : "Arma tu primera playlist: ponle el nombre del evento y agrégale canciones.";
+  const primera = p ? p.items.findIndex((it) => porRuta.has(it.cancion)) : -1;
+  $("tocar").hidden = primera < 0;
+  if (primera >= 0) $("tocar").href = direccionVer(porRuta.get(p.items[primera].cancion), p, primera);
+  const faltan = p ? p.items.filter((it) => !porRuta.has(it.cancion)).length : 0;
+  $("cuenta-lista").textContent = p ? cuantas(n) + (faltan ? ` · ${faltan} sin acordes` : "") : "";
+  $("items").replaceChildren(...(p?.items || []).map((it, i) => filaPlaylist(p, it, i)));
+}
+
+function filaPlaylist(p, it, i) {
+  const c = porRuta.get(it.cancion), titulo = c ? c.titulo : (it.texto || it.cancion);
+  const detalle = [...(c ? [c.artista, c.estilo] : ["Sin acordes todavía"]), it.nota].filter(Boolean).join(" · ");
+  const pdf = c && opcionPdf(c, it, p, i), editar = c && opcionEditar(c);
+  const buscarla = () => { $("q").value = titulo; $("coleccion").value = ""; irA("buscar"); buscar(); $("q").focus(); };
+  const asa = el("button", { type: "button", className: "asa", title: "Arrastra para mover, o toca para escribir el lugar",
+    ariaLabel: `Lugar ${i + 1}: «${titulo}». Flechas para mover, Enter para escribir el lugar` }, el("span", { className: "num", textContent: i + 1 }));
+  const li = el("li", { className: c ? "" : "pendiente" }, asa,
+    c ? el("a", { className: "info", href: direccionVer(c, p, i) }, ...nombreYDetalle(titulo, detalle))
+      : el("div", { className: "info" }, ...nombreYDetalle(titulo, detalle)),
+    aLaVista(pdf), aLaVista(editar),
+    c ? botonTono(c, it) : el("button", { type: "button", textContent: "Buscar", onclick: buscarla }),
+    botonIcono("puntos", `Más opciones de «${titulo}»`, { onclick: (e) => abrirMenu(titulo, [
+      c && { texto: "Ver", icono: "nota", href: direccionVer(c, p, i) }, pdf, editar,
+      i > 0 && { texto: "Subir", icono: "subir", accion: () => mover(i, -1) },
+      i < p.items.length - 1 && { texto: "Bajar", icono: "bajar", accion: () => mover(i, 1) },
+      p.items.length > 1 && { texto: "Cambiar de lugar…", icono: "mover", accion: () => pedirLugar(i, titulo) },
+      { texto: "Quitar de la playlist", icono: "borrar", peligro: true, accion: () => conDeshacer(`Quitaste «${titulo}»`, () => p.items.splice(i, 1)) }], e.currentTarget) }));
+  asa.onpointerdown = (e) => empezarArrastre(e, li, i);
+  asa.onclick = () => { if (!li.arrastrada) pedirLugar(i, titulo); };
+  asa.onkeydown = (e) => { const paso = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (paso) { e.preventDefault(); mover(i, paso); } };
+  return li;
 }
 
 // ---------- Importar de iReal ----------
@@ -334,6 +351,62 @@ async function importarAqui(texto) {
   } finally { $("hacer-importar").disabled = false; }
 }
 
+// ---------- Agregar un PDF o una imagen tal cual ----------
+let elegido = null;
+
+function elegirArchivo() {
+  elegido = $("archivo").files[0];
+  $("archivo").value = "";  // para poder escoger el mismo otra vez
+  if (!elegido) return;
+  $("nombre-archivo").textContent = elegido.name;
+  $("titulo-archivo").value = elegido.name.replace(/\.[^.]+$/, "").replace(/_/g, " ").trim().slice(0, 120);
+  $("artista-archivo").value = $("estado-archivo").textContent = "";
+  $("agregar-archivo").showModal();
+}
+
+async function agregarArchivo(e) {
+  e.preventDefault();
+  const titulo = $("titulo-archivo").value.trim(), estado = $("estado-archivo");
+  if (!titulo) { estado.textContent = "Ponle un título."; return; }
+  $("hacer-archivo").disabled = true;
+  estado.textContent = "Guardando…";
+  try {
+    await guardarArchivo(elegido, titulo, $("artista-archivo").value.trim());
+    canciones = await leerCanciones();
+    indexar();
+    $("coleccion").value = "";
+    $("q").value = titulo;  // queda a la vista para agregarlo a la playlist
+    buscar();
+    $("agregar-archivo").close();
+    $("estado").textContent = `Guardado: «${titulo}»`;
+    programarSync(1500);
+  } catch (err) {
+    estado.textContent = err instanceof ErrorEdicion ? err.message : "No se pudo guardar en este equipo.";
+  } finally { $("hacer-archivo").disabled = false; }
+}
+
+async function quitarArchivo(c) {
+  if (!await confirmar(`¿Borrar «${c.titulo}»?`, "Se borra de todos tus equipos y no se puede deshacer.", "Borrar")) return;
+  await borrarArchivo(c.ruta);
+  canciones = await leerCanciones();
+  indexar();
+  buscar();
+  pintarPlaylists();
+  programarSync(500);
+}
+
+// ---------- Pegar una canción con acordes: se convierte y se abre en el editor para revisarla ----------
+function convertir(e) {
+  e.preventDefault();
+  const r = convertirTexto($("texto-convertir").value, $("modo-convertir").value, !!$("resumir-convertir").value), estado = $("estado-convertir");
+  if (!r) { estado.textContent = "No encontré acordes en ese texto. Copia también las líneas de acordes que van encima de la letra."; return; }
+  if (r.compases.length > 500) { estado.textContent = "Son demasiados compases (máximo 500). Pega una sola canción."; return; }
+  const { tono, compases, tonoEscrito, juntos, dudosos, resumidos, letra, sinAcordes } = r;
+  sessionStorage.setItem("borrador", JSON.stringify({ tonoEscrito, juntos, dudosos, resumidos, sinAcordes, cancion: {
+    titulo: $("titulo-convertir").value.trim(), compositor: $("artista-convertir").value.trim(), estilo: "", tempo: "", tono, compases, ...(letra && { letra }) } }));
+  location.href = "editor.html?borrador=1";
+}
+
 // ---------- Pegar una lista: cada línea se empareja con la canción que más se parece ----------
 let parejas = [];  // [{ linea, candidatas, seguro, select }]
 
@@ -358,10 +431,10 @@ function buscarLista() {
   $("agregar-pegar").disabled = !parejas.length;
 }
 
-function agregarLista(e) {
+async function agregarLista(e) {
   e.preventDefault();
   if (!parejas.length) return;
-  const p = playlistActual() || nueva();
+  const p = playlistActual() || await nueva();
   if (!p) return;
   const items = parejas.map((pa) => {
     const c = pa.select.value === "" ? null : pa.candidatas[Number(pa.select.value)];
@@ -372,6 +445,7 @@ function agregarLista(e) {
   $("texto-pegar").value = "";
   $("parejas").replaceChildren();
   $("pegar").close();
+  irA("playlist");
 }
 
 // ---------- Exportar los PDF del setlist a una carpeta ----------
@@ -404,6 +478,14 @@ async function exportar(e) {
       for (let n = 2; usados.has(base.toLowerCase()); n++) base = base.replace(/ \(\d+\)$|$/, ` (${n})`);  // la misma canción dos veces
       usados.add(base.toLowerCase());
       try {
+        if (c.archivo) {
+          const datos = await abrirArchivo(c.ruta);
+          const archivo = await (await carpeta.getFileHandle(base + (c.tipo === "PDF" ? ".pdf" : ".jpg"), { create: true })).createWritable();
+          await archivo.write(datos);
+          await archivo.close();
+          hechos++;
+          continue;
+        }
         const url = tono ? "/pdf?" + new URLSearchParams({ ruta: c.ruta, tono }) : "/" + c.ruta.split("/").map(encodeURIComponent).join("/");
         const r = await fetch(url);
         if (!r.ok) throw new Error();
@@ -456,26 +538,38 @@ async function iniciar() {
   $("clave").addEventListener("cancel", (e) => { if ($("cerrar-clave").hidden) e.preventDefault(); });
   $("form-clave").addEventListener("submit", ponerClave);
   $("olvidar-clave").onclick = async () => {
-    if (!confirm(EN_MAC ? "¿Quitar la clave de esta Mac? Las playlists se quedan, pero dejan de sincronizarse."
-      : "¿Quitar la clave de este equipo? También se borran de aquí las canciones y los cambios que no se hayan sincronizado.")) return;
+    if (!await confirmar(EN_MAC ? "¿Quitar la clave de esta Mac?" : "¿Quitar la clave de este equipo?", EN_MAC ? "Las playlists se quedan, pero dejan de sincronizarse."
+      : "También se borran de aquí las canciones y los cambios que no se hayan sincronizado.", "Quitar")) return;
     await olvidarClave();
     location.reload();
   };
-  $("abrir-importar").onclick = () => { $("estado-importar").textContent = ""; $("importar").showModal(); };
+  const abrir = (id) => { $("estado-" + id).textContent = ""; $(id).showModal(); };
+  $("abrir-agregar").onclick = (e) => abrirMenu("Agregar una canción", [
+    { texto: "Pegar acordes de una página", icono: "pegar", accion: () => abrir("convertir") },
+    { texto: "Escribirla desde cero", icono: "nota", href: "editor.html" },
+    { texto: "Agregar archivo (PDF o imagen)", icono: "archivo", accion: () => $("archivo").click() },
+    { texto: "Importar de iReal", icono: "bajar_a", accion: () => abrir("importar") }], e.currentTarget);
+  $("archivo").addEventListener("change", elegirArchivo);
+  $("cerrar-archivo").onclick = () => $("agregar-archivo").close();
+  $("form-archivo").addEventListener("submit", agregarArchivo);
+  $("cerrar-convertir").onclick = () => $("convertir").close();
+  $("form-convertir").addEventListener("submit", convertir);
   $("cerrar-importar").onclick = () => $("importar").close();
   $("form-importar").addEventListener("submit", importar);
   $("q").addEventListener("input", buscar);
   $("coleccion").addEventListener("change", buscar);
-  if (!EN_MAC) $("abrir-exportar").title = "Un solo PDF con todo el setlist, en su orden y sus tonos";
-  $("lista").addEventListener("change", (e) => { actual = e.target.value; local.guardar("abierta", actual); pintarPlaylists(); });
-  $("items").addEventListener("dragover", sobreLista);
-  $("items").addEventListener("drop", (e) => { e.preventDefault(); terminarArrastre(true); });
-  $("abrir-exportar").onclick = () => {
+  $("lista").addEventListener("change", (e) => { actual = e.target.value; pintarPlaylists(); });
+  addEventListener("pointermove", seguirArrastre);
+  addEventListener("pointerup", () => terminarArrastre(true));
+  addEventListener("pointercancel", () => terminarArrastre(false));
+  addEventListener("keydown", (e) => { if (e.key === "Escape") terminarArrastre(false); });
+  for (const b of document.querySelectorAll("[data-ir]")) b.onclick = () => irA(b.dataset.ir);
+  const exportarPdf = () => {
     if (!EN_MAC) { location.href = "ver.html?" + new URLSearchParams({ lista: actual, todo: 1, pdf: 1 }); return; }
     $("estado-exportar").textContent = ""; $("exportar").showModal(); };
   $("cerrar-exportar").onclick = () => $("exportar").close();
   $("form-exportar").addEventListener("submit", exportar);
-  $("abrir-pegar").onclick = () => {
+  const pegarLista = $("abrir-pegar").onclick = () => {
     $("estado-pegar").textContent = "";
     $("agregar-pegar").textContent = playlistActual() ? `Agregar a «${playlistActual().nombre}»` : "Crear playlist y agregar";
     $("pegar").showModal();
@@ -484,15 +578,23 @@ async function iniciar() {
   $("buscar-pegar").onclick = buscarLista;
   $("form-pegar").addEventListener("submit", agregarLista);
   $("nueva").onclick = nueva;
-  $("renombrar").onclick = () => {
-    const p = playlistActual();
-    const nombre = p && prompt("Nuevo nombre:", p.nombre);
-    if (nombre && nombre.trim()) { p.nombre = nombre.trim(); guardar(); pintarPlaylists(); }
+  const renombrar = async () => {
+    const p = playlistActual(), nombre = await pedirDato("Renombrar playlist", "Nombre", p.nombre, "Guardar");
+    if (nombre) { p.nombre = nombre; guardar(); pintarPlaylists(); }
   };
-  $("borrar").onclick = () => {
+  const borrar = async () => {
     const p = playlistActual();
-    if (p && confirm(`¿Borrar la playlist «${p.nombre}»? Las canciones no se borran.`))
+    if (await confirmar(`¿Borrar la playlist «${p.nombre}»?`, "Las canciones no se borran.", "Borrar"))
       conDeshacer(`Borraste «${p.nombre}»`, () => { playlists = playlists.filter((x) => x !== p); actual = null; });
+  };
+  $("menu-playlist").onclick = (e) => {
+    const p = playlistActual();
+    abrirMenu(p ? p.nombre : "Playlists", [
+      { texto: "Nueva playlist", icono: "mas", accion: nueva },
+      { texto: "Pegar lista de canciones", icono: "pegar", accion: pegarLista },
+      p && { texto: "Renombrar", icono: "editar", accion: renombrar },
+      p && { texto: "Exportar PDF", icono: "imprimir", accion: exportarPdf, apagado: !p.items.length },
+      p && { texto: "Borrar playlist", icono: "borrar", peligro: true, accion: borrar }], e.currentTarget);
   };
   $("deshacer").onclick = () => {
     if (!deshacer) return;
@@ -512,6 +614,12 @@ async function iniciar() {
     programarSync();
   });
   addEventListener("online", () => programarSync());
+  // Al volver de una canción, todo sigue como lo dejaste.
+  $("q").value = recordado("q") || "";
+  $("coleccion").value = recordado("coleccion") || "";
+  if ($("coleccion").selectedIndex < 0) $("coleccion").value = "";
+  irA(recordado("vista") || "buscar");
+  if (matchMedia("(hover: hover)").matches) $("q").focus();
   buscar();
   pintarPlaylists();
   programarSync();

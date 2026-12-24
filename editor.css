@@ -1,64 +1,143 @@
-/* Editor de canciones. Usa las variables de estilos.css (--fondo, --panel, --texto, --sutil, --borde, --acento, --peligro). */
-.cabecera { flex-wrap: wrap; }
-#estado a { color: var(--acento); }
-.barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--borde); }
-#barra-inferior { border-bottom: 0; border-top: 1px solid var(--borde); justify-content: flex-end; }
-[hidden] { display: none !important; }
+/* Editor de canciones. Usa las variables y piezas de estilos.css. */
+.editor .cab { padding-left: calc(8px + var(--izq)); }
+.editor #titulo-cabecera { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor #estado { margin: 0; padding: 8px calc(16px + var(--der)) 8px calc(16px + var(--izq)); background: var(--suave); color: var(--texto); border-bottom: 1px solid var(--borde); flex: none; }
+.editor #estado:empty { display: none; }
+#estado a { display: inline-block; padding: 4px 8px; margin: -4px 0; color: var(--acento); font-weight: 600; }
 
-main { display: grid; height: auto; gap: 12px; padding: 12px 16px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "campos" "hoja" "lateral"; }
-@media (min-width: 900px) {
-  main { grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "campos campos" "hoja lateral"; align-items: start; }
+/* Arriba los compases, que se desplazan; abajo el teclado, siempre a la mano. */
+#editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.partitura { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 calc(12px + var(--der)) 24px calc(12px + var(--izq)); scroll-padding: 28px 0 12px; background: var(--panel); }
+.muelle { position: relative; flex: none; background: var(--fondo); border-top: 1px solid var(--borde); padding: 0 calc(10px + var(--der)) calc(10px + var(--pie)) calc(10px + var(--izq)); }
+
+#datos { border-bottom: 1px solid var(--borde); }
+#datos summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; cursor: pointer; list-style: none; color: var(--sutil); font-size: .9375rem; }
+#datos summary::-webkit-details-marker { display: none; }
+#datos summary::after { content: "Cambiar datos"; margin-left: auto; flex: none; color: var(--acento); font-weight: 600; font-size: .875rem; }
+#datos[open] summary::after { content: "Ocultar"; }
+#resumen-datos { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#datos .campos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); padding: 4px 4px 16px; }
+#datos label:first-child { grid-column: 1 / -1; }
+.ayuda { grid-column: 1 / -1; }
+
+/* La hoja es la de ver.css; aquí solo se marca el compás escogido. */
+#cuadricula, #vista-letra { width: 100%; max-width: 1100px; margin: 0 auto; border-radius: 6px; }
+#cuadricula .m { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#cuadricula .marcado { position: relative; z-index: 0; color: var(--sobre-acento); }
+#cuadricula .marcado::before { content: ""; position: absolute; z-index: -1; inset: -4px auto -4px -4px; width: calc(var(--escrito, 100%) + 8px); border-radius: 5px; background: var(--acento); }
+#cuadricula .marcado .alt { color: inherit; }
+#cuadricula .sel { background: var(--suave); box-shadow: inset 0 0 0 2px var(--acento); }
+
+/* Varios compases seleccionados: el teclado se cambia por lo que se puede hacer con ellos. */
+#cuadricula { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+#cuadricula .en-rango { background: color-mix(in srgb, var(--acento) 20%, var(--panel)); }
+#cuadricula.varios .sel { box-shadow: none; }
+#cuadricula.varios .sel:not(.en-rango) { background: none; }
+#panel-seleccion { display: none; }
+.seleccionando #panel-seleccion { display: grid; gap: 8px; }
+.seleccionando > :not(#panel-seleccion, #mensaje) { display: none !important; }
+#tit-seleccion { flex: 1; margin: 0; font-weight: 600; }
+.de-3 { grid-template-columns: repeat(3, 1fr); }
+#panel-seleccion .tecla { font-size: .875rem; }
+#pegado { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--suave); }
+#tit-pegado { flex: 1; min-width: 0; font-size: .8125rem; font-weight: 600; line-height: 1.2; }
+#pegado button:not(.solo-icono) { padding: 0 11px; font-size: .875rem; }
+
+/* Acordes o letra */
+.vistas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: 1000px; margin: 10px auto 4px; padding: 4px; border-radius: 12px; background: var(--suave); }
+.vistas button { min-height: 44px; border: 0; background: none; color: var(--sutil); }
+.vistas [aria-pressed=true] { background: var(--panel); color: var(--acento); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+#vista-letra { display: none; }
+[data-vista=letra] #vista-letra { display: block; }
+[data-vista=letra] #cuadricula, [data-vista=letra] .muelle { display: none !important; }
+#hoja-letra h2 button { position: relative; display: inline; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; touch-action: manipulation; }
+#hoja-letra h2 button::before { content: ""; position: absolute; inset: -13px -16px -13px -12px; }  /* fácil de tocar sin ocupar más espacio que en Ver */
+#hoja-letra h2 button::after { content: " ▾"; font-size: .85em; }
+#hoja-letra h2 button.falta { color: var(--peligro); }
+#hoja-letra textarea { display: block; min-height: 1.45em; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; font-size: 1em; line-height: 1.45; color: inherit; resize: none; overflow: hidden; }
+#hoja-letra .estrofa { position: relative; }
+#hoja-letra textarea.vacio { position: absolute; top: -.35em; left: 7em; width: calc(100% - 7em); white-space: nowrap; }
+#hoja-letra textarea::placeholder { color: var(--sutil); font-size: 1rem; opacity: 1; }
+#revision-letra { margin: 0 0 12px; color: var(--peligro); max-width: 34em; }
+#revision-letra:empty { display: none; }
+
+/* Paneles */
+.pestanas { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 -4px 8px; }
+.pestanas button { min-height: 44px; border: 0; border-radius: 0; background: none; color: var(--sutil); border-bottom: 3px solid transparent; }
+.pestanas [aria-pressed=true] { color: var(--acento); border-bottom-color: var(--acento); }
+.panel { display: none; }
+.muelle[data-panel=acordes] #panel-acordes, .muelle[data-panel=calidad] #panel-calidad, .muelle[data-panel=ritmo] #panel-ritmo, .muelle[data-panel=compas] #panel-compas { display: grid; gap: 8px; }
+#panel-calidad, #panel-compas { max-height: min(46dvh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; }
+.panel h2 { font-size: .875rem; margin: 0; color: var(--sutil); }
+.teclas { display: grid; gap: 6px; }
+.de-6 { grid-template-columns: repeat(6, 1fr); }
+.de-5 { grid-template-columns: repeat(5, 1fr); }
+.de-7 { grid-template-columns: repeat(7, 1fr); }
+.de-7b { grid-template-columns: repeat(5, 1fr) 1.75fr 1.75fr; gap: 5px; }
+#btn-nc { font-size: .9375rem; letter-spacing: -.02em; padding: 0; }
+.auto { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.acciones-compas { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.acciones-compas button { padding: 4px 8px; line-height: 1.2; }
+.tecla { min-width: 0; min-height: 48px; padding: 0 4px; font-size: 1.0625rem; font-weight: 600; white-space: nowrap; }
+.tecla.nota { font-size: 1.3125rem; font-weight: 700; }
+.nuevo-compas { flex-direction: column; gap: 0; padding: 0; font-size: .6875rem; line-height: 1.25; color: var(--acento); }
+/* Ritmo: figuras y signos con su nombre debajo. */
+.linea { display: flex; align-items: center; min-height: 44px; }
+#tit-ritmo { flex: 1; font-weight: 600; }
+#panel-ritmo .tecla { flex-direction: column; gap: 0; padding: 2px 0; }
+#panel-ritmo .tecla small { font-size: .625rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; color: inherit; }
+#panel-ritmo svg { height: 38px; }
+#figuras-compas .tecla { min-width: 46px; }
+#figuras-compas .libre { border-style: dashed; color: var(--acento); }
+#figuras-compas .libre[aria-pressed=true] { background: none; border: 2px solid var(--acento); color: var(--acento); }
+
+/* Los tiempos del compás: se toca uno y se escribe ahí. */
+#linea-tiempos { display: flex; align-items: center; gap: 4px; min-height: 48px; }
+#tit-acordes { flex: 1; min-width: 0; font-size: .875rem; font-weight: 600; }
+#mover { display: flex; align-items: center; font-size: .8125rem; color: var(--sutil); }
+#btn-medios { padding: 0 10px; font-size: .8125rem; }
+#btn-corte { padding: 0 12px; font-size: .8125rem; }
+#btn-igual { padding: 0 10px; font-size: .8125rem; color: var(--acento); white-space: nowrap; }
+.ancha-toda { grid-column: 1 / -1; }
+:is(#btn-medios, #btn-corte, #btn-igual, #sel-igual)[aria-pressed=true] { background: var(--suave); color: var(--acento); border-color: var(--acento); }
+#acordes-compas { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(58px, 1fr)); gap: 6px; overflow-x: auto; margin: 0 -10px 4px; padding: 3px 10px; scrollbar-width: none; }
+.celda { container-type: inline-size; min-width: 0; min-height: 54px; padding: 2px 4px; flex-direction: column; gap: 1px; line-height: 1; }
+.celda small { font-size: .6875rem; font-weight: 600; color: var(--sutil); }
+.celda .ac { font-size: clamp(10px, 96cqi / var(--ancho, 2), 21px); }
+.celda.libre { border-style: dashed; }
+.celda.libre .ac { font-weight: 400; color: var(--sutil); }
+.celda[aria-pressed=true] { background: var(--acento); border-color: var(--acento); border-style: solid; color: var(--sobre-acento); }
+.celda[aria-pressed=true] :is(small, .ac) { color: inherit; }
+.tecla[aria-pressed=true], .tecla.activo, #btn-repite[aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+.tira { display: flex; gap: 6px; overflow-x: auto; margin: 0 -10px; padding: 3px 10px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tira .tecla { flex: none; min-width: 58px; min-height: 44px; padding: 0 10px; }
+.datos-compas { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.marcas-compas { display: flex; flex-wrap: wrap; gap: 0 20px; }
+#mensaje { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--texto); color: var(--panel); font-size: .9375rem; box-shadow: var(--sombra); pointer-events: none; }
+#mensaje:empty { display: none; }
+
+@media (min-width: 640px) and (orientation: portrait) {
+  .partitura { padding-left: 24px; padding-right: 24px; }
+  .muelle > .panel, .pestanas, #linea-tiempos, #acordes-compas, #panel-seleccion, #pegado { max-width: 760px; margin-left: auto; margin-right: auto; }
+  .tecla { min-height: 54px; }
+  .nuevo-compas { font-size: .8125rem; }
 }
-.campos { grid-area: campos; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 12px; }
-.hoja { grid-area: hoja; min-width: 0; }
-.lateral { grid-area: lateral; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.campos label, .herramientas label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--sutil); }
-.campos input, .campos select, .herramientas input, .herramientas select { width: 100%; }
-.ayuda { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--sutil); }
-
-/* Cuadrícula de compases: 4 por fila; una sección empieza fila nueva. */
-.cuadricula { display: flex; flex-direction: column; gap: 4px; }
-.fila { display: flex; flex-wrap: wrap; }
-.fila .seccion { flex-basis: 100%; font-weight: 700; font-size: 13px; color: var(--acento); margin-top: 6px; }
-.compas { position: relative; flex: 0 0 25%; box-sizing: border-box; min-height: 72px; padding: 4px 8px; display: flex; flex-direction: column; justify-content: space-between; background: var(--panel); border-top: 2px solid var(--texto); border-bottom: 2px solid var(--texto); border-left: 1px solid var(--texto); border-right: 1px solid var(--texto); cursor: pointer; }
-.compas.izq-doble { border-left: 4px double var(--texto); }
-.compas.izq-rep { border-left: 4px solid var(--texto); }
-.compas.der-doble { border-right: 4px double var(--texto); }
-.compas.der-rep, .compas.der-final { border-right: 4px solid var(--texto); }
-.compas.izq-rep::before, .compas.der-rep::after { content: ":"; position: absolute; top: 50%; transform: translateY(-50%); font-size: 20px; font-weight: 900; line-height: 1; }
-.compas.izq-rep::before { left: 6px; }
-.compas.der-rep::after { right: 6px; }
-.compas.sel { background: color-mix(in srgb, var(--acento) 18%, var(--panel)); box-shadow: inset 0 0 0 2px var(--acento); }
-.compas .arriba { display: flex; justify-content: space-between; gap: 4px; min-height: 16px; font-size: 12px; color: var(--sutil); }
-.compas .casilla { font-weight: 700; color: var(--texto); }
-.marcas { color: var(--acento); font-size: 14px; }
-.acordes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 8px; min-height: 24px; font-size: 17px; line-height: 1.2; }
-.acorde b { font-weight: 700; }
-.acorde sup { font-size: 0.6em; margin-left: 1px; }
-.acorde .bajo { font-size: 0.85em; }
-.repite { font-size: 22px; }
-.comentario { font-size: 11px; font-style: italic; color: var(--sutil); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* Teclado de acordes */
-.teclado, .herramientas { display: flex; flex-direction: column; gap: 8px; }
-.fila-teclas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.tecla { min-width: 44px; min-height: 44px; padding: 6px 10px; font-size: 17px; font-weight: 600; }
-.tecla.nota { flex: 1 1 0; font-size: 20px; font-weight: 700; }
-.tecla[aria-pressed="true"], .tecla.activo { background: var(--acento); color: var(--panel); border-color: var(--acento); }
-.calidades { display: flex; flex-wrap: wrap; gap: 6px; max-height: 240px; overflow-y: auto; padding: 6px 0; }
-.calidades .tecla { min-height: 40px; font-size: 15px; }
-details.mas summary { cursor: pointer; color: var(--acento); min-height: 44px; display: flex; align-items: center; }
-#mensaje { min-height: 1.4em; margin: 0; }
-
-/* Herramientas del compás */
-.herramientas h2 { font-size: 16px; margin: 0; }
-.herramientas label.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--texto); min-height: 44px; }
-.herramientas label.chk input { width: auto; }
-#btn-repite { min-height: 44px; }
-#btn-repite[aria-pressed="true"] { background: var(--acento); color: var(--panel); border-color: var(--acento); }
-
-@media (max-width: 640px) {
-  main { padding: 10px; }
-  .tecla { min-height: 48px; }
-  .compas { min-height: 64px; }
+/* Pantalla ancha o acostada: compases a la izquierda, herramientas a la derecha. */
+@media (min-width: 900px), (min-width: 640px) and (orientation: landscape) {
+  #editor { flex-direction: row; }
+  .partitura { padding: 0 24px 24px calc(20px + var(--izq)); }
+  .muelle { width: clamp(330px, 47vw, 420px); border-top: 0; border-left: 1px solid var(--borde); padding: 14px calc(14px + var(--der)) calc(14px + var(--pie)) 14px; overflow-y: auto; }
+  .tira { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+  #mensaje { position: sticky; top: 0; bottom: auto; left: 0; transform: none; width: auto; max-width: none; margin-bottom: 8px; z-index: 1; }
+}
+@media (max-width: 899px) { .muelle:is([data-panel=ritmo], [data-panel=compas]) :is(#linea-tiempos, #acordes-compas) { display: none; } }
+@media (min-width: 900px) {
+  #acordes-compas { margin: 0 -3px 14px; padding: 3px; }
+  .pestanas { display: none; }
+  .muelle .panel { display: grid !important; gap: 8px; max-height: none !important; overflow: visible !important; }
+  .panel + .panel { border-top: 1px solid var(--borde); margin-top: 16px !important; padding-top: 14px !important; }
+  #panel-calidad { order: 3; }
+  .muelle { display: flex; flex-direction: column; }
+  .muelle > * { flex: none; }
+  #datos label:first-child { grid-column: auto; }
 }

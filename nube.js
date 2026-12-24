@@ -120,6 +120,7 @@ async function sincronizarTodo(playlists) {
   const enNube = await listar();
   let canciones = !EN_MAC && await actualizarCanciones(enNube);
   if (await sincronizarImportadas(enNube)) canciones = true;
+  if (await sincronizarArchivos(enNube)) canciones = true;
   const ediciones = await leerEdiciones();
   const unidas = await sincronizar("ediciones.json", ediciones, enNube, otraCancion);
   if (!igual(unidas, ediciones)) {
@@ -181,13 +182,129 @@ async function guardarImportada(lista) {
   await (await caches.open(CAJA)).put(`importadas/${lista.carpeta}.json`, new Response(JSON.stringify(lista)));
 }
 
+// ---------- PDF e imágenes guardados tal cual: { id, titulo, artista }; el archivo va aparte ----------
+// En la Mac los guarda servidor.py (salen en cualquier navegador); en los demás equipos, la caja del navegador.
+const leerArchivos = async () => (EN_MAC ? pedirMac("/api/archivos") : local.leer("archivos") || []);
+const ponerArchivos = async (lista) => (EN_MAC ? pedirMac("/api/archivos", { method: "PUT", body: JSON.stringify(lista) }) : local.guardar("archivos", lista));
+const deLaCaja = async (id) => (await (await caches.open(CAJA)).match(id))?.blob();
+async function abrirArchivo(id) {
+  if (!EN_MAC) return deLaCaja(id);
+  const r = await fetch("/" + id, { cache: "no-store" });
+  return r.ok ? r.blob() : undefined;
+}
+async function ponerDatos(id, datos) {
+  if (!EN_MAC) return (await caches.open(CAJA)).put(id, new Response(datos, { headers: { "Content-Type": datos.type } }));
+  const r = await fetch("/" + id, { method: "PUT", body: datos });
+  if (!r.ok) throw new ErrorEdicion("No se pudo guardar el archivo en la Mac.");
+}
+async function quitarDatos(id) {
+  if (EN_MAC) await fetch("/" + id, { method: "DELETE" }); else await (await caches.open(CAJA)).delete(id);
+}
+
+// Antes la Mac los guardaba en el navegador: los que queden ahí se pasan al servidor.
+async function pasarArchivosALaMac() {
+  const viejos = EN_MAC && local.leer("archivos");
+  if (!viejos?.length) return;
+  const lista = await leerArchivos(), pasados = [];
+  for (const a of viejos) {
+    const datos = await deLaCaja(a.id);
+    if (!datos) continue;
+    await ponerDatos(a.id, datos);
+    if (!lista.some((x) => x.id === a.id)) lista.push(a);
+    pasados.push(a.id);
+  }
+  if (!pasados.length) return;
+  await ponerArchivos(lista);
+  local.borrar("archivos");
+}
+const entradaArchivo = (a) => ({ ruta: a.id, titulo: a.titulo, artista: a.artista, estilo: "", tono: "", coleccion: "Mis archivos",
+  tipo: a.id.endsWith(".pdf") ? "PDF" : "Imagen", archivo: true });
+
+// Las imágenes se guardan como JPG de tamaño razonable: así las abre cualquier equipo.
+async function prepararArchivo(archivo) {
+  if (archivo.type === "application/pdf" || /\.pdf$/i.test(archivo.name)) {
+    if (archivo.size > 20e6) throw new ErrorEdicion("Ese PDF pesa más de 20 MB. Usa uno más liviano.");
+    return { datos: new Blob([archivo], { type: "application/pdf" }), ext: "pdf" };
+  }
+  const url = URL.createObjectURL(archivo), img = new Image();
+  try {
+    img.src = url;
+    await img.decode();
+    const escala = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight)), lienzo = document.createElement("canvas");
+    lienzo.width = Math.round(img.naturalWidth * escala) || 1200;
+    lienzo.height = Math.round(img.naturalHeight * escala) || 1600;
+    const x = lienzo.getContext("2d");
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, lienzo.width, lienzo.height);
+    x.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    const datos = await new Promise((si) => lienzo.toBlob(si, "image/jpeg", 0.88));
+    if (!datos) throw new Error();
+    return { datos, ext: "jpg" };
+  } catch {
+    throw new ErrorEdicion("Este navegador no puede abrir ese archivo. Usa un PDF o una imagen JPG o PNG; las fotos HEIC del iPhone ábrelas desde Safari.");
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function guardarArchivo(archivo, titulo, artista) {
+  const { datos, ext } = await prepararArchivo(archivo);
+  const id = `archivos/${nombreCorto(titulo, "archivo")}-${Date.now().toString(36)}.${ext}`;
+  await ponerDatos(id, datos);
+  await ponerArchivos([...await leerArchivos(), { id, titulo, artista }]);
+  return id;
+}
+
+async function borrarArchivo(id) {
+  await ponerArchivos((await leerArchivos()).filter((a) => a.id !== id));
+  await quitarDatos(id);
+}
+
+const enBase64 = (blob) => new Promise((si, no) => {
+  const r = new FileReader();
+  r.onload = () => si(r.result.split(",")[1]);
+  r.onerror = no;
+  r.readAsDataURL(blob);
+});
+
+// Primero sube los archivos y después la lista: así otro equipo nunca ve uno que todavía no está.
+async function sincronizarArchivos(enNube) {
+  const lista = await leerArchivos();
+  if (!lista.length && !enNube.has("archivos.json")) return false;
+  const listos = new Set(local.leer("archivosEnNube") || []);
+  for (const { id } of lista) {
+    const datos = !listos.has(id) && await abrirArchivo(id);
+    if (!datos) continue;
+    const w = await pedir("/contents/" + id, { method: "PUT", body: JSON.stringify({ message: "Agregar archivo", content: await enBase64(datos) }) });
+    if (w.status !== 422) await bien(w);  // 422 = ya estaba
+    listos.add(id);
+    local.guardar("archivosEnNube", [...listos]);
+  }
+  const unida = await sincronizar("archivos.json", lista, enNube);
+  let cambio = !igual(unida, lista);
+  if (cambio) await ponerArchivos(unir(lista, await leerArchivos(), unida));
+  const quedan = new Set(unida.map((a) => a.id));
+  for (const { id } of lista) if (!quedan.has(id)) await quitarDatos(id);  // borrado en otro equipo
+  for (const { id } of unida) {
+    listos.add(id);
+    if (await abrirArchivo(id)) continue;
+    const r = await pedir("/contents/" + id, { crudo: true });
+    if (r.status === 404) continue;
+    const tipo = id.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
+    await ponerDatos(id, new Blob([await (await bien(r)).blob()], { type: tipo }));
+    cambio = true;
+  }
+  local.guardar("archivosEnNube", [...listos]);
+  return cambio;
+}
+
 // ---------- Canciones ----------
 async function leerCanciones() {
-  if (EN_MAC) return (await fetch("/datos/canciones.json", { cache: "no-store" })).json();
+  await pasarArchivosALaMac().catch(() => {});  // si algo falla, se quedan donde están y se intenta la próxima vez
+  const archivos = (await leerArchivos()).map(entradaArchivo);
+  if (EN_MAC) return [...await (await fetch("/datos/canciones.json", { cache: "no-store" })).json(), ...archivos];
   const guardada = await (await caches.open(CAJA)).match(ARCHIVO);
-  if (!guardada) return null;
+  if (!guardada) return archivos.length ? archivos : null;
   const originales = await new Response(guardada.body.pipeThrough(new DecompressionStream("gzip"))).json();
-  return armarBiblioteca(originales, await leerImportadas(), await leerEdiciones());
+  return [...armarBiblioteca(originales, await leerImportadas(), await leerEdiciones()), ...archivos];
 }
 
 // Lo mismo que indice.py: originales + listas importadas (sin repetir) + ediciones encima.
@@ -208,7 +325,7 @@ function armarBiblioteca(canciones, importadas, ediciones) {
   }
   const porRuta = new Map(canciones.map((c) => [c.ruta, c]));
   for (const { id, nueva, ...e } of ediciones) {
-    const datos = { titulo: e.titulo, tono: tonoLegible(e.tono), artista: e.compositor, estilo: e.estilo, editada: true };
+    const datos = { titulo: e.titulo, tono: tonoLegible(e.tono), artista: e.compositor, estilo: e.estilo, editada: true, ...(e.letra && { letra: true }) };
     let c = porRuta.get(id);
     if (!c) {
       if (!nueva) continue;
@@ -231,6 +348,19 @@ async function actualizarCanciones(enNube) {
   return true;
 }
 
+const pieDe = ({ ed, c: { estructura, nota } }) => (ed ? [estructura && "Estructura: " + estructura, nota].filter(Boolean).join(" · ") : "");
+
+// Deja en entrada.vista la canción en compases, lista para dibujar: lo mismo que abre el editor.
+async function completar(entrada) {
+  if (entrada.vista || entrada.archivo) return;
+  if (EN_MAC) {  // aquí la lista no trae los acordes: se piden al abrir la canción
+    const d = await abrirCancion(entrada.ruta);
+    entrada.vista = { ...d, compases: d.compases.map(acortar) };
+  } else if (entrada.ed && !entrada.editada) {  // hecha a mano
+    entrada.vista = { ...entrada.ed, pie: pieDe(entrada) };
+  } else entrada.vista = entrada.c;
+}
+
 // ---------- Editor ----------
 async function abrirCancion(ruta) {
   if (EN_MAC) return pedirMac("/api/cancion?" + new URLSearchParams({ ruta }));
@@ -239,7 +369,7 @@ async function abrirCancion(ruta) {
   if (!e && !entrada) throw new ErrorEdicion("No encontré esa canción.");
   const c = e || entrada.ed || entrada.c;  // ed = una canción hecha a mano, ya pasada a compases
   return { titulo: c.titulo, compositor: c.compositor || "", estilo: c.estilo || "", tono: c.tono,
-    tempo: c.tempo && c.tempo !== "0" ? c.tempo : "", compases: c.compases.map(alargar), editada: !!e, nueva: !!e?.nueva };
+    tempo: c.tempo && c.tempo !== "0" ? c.tempo : "", compases: c.compases.map(alargar), ...(c.letra && { letra: c.letra }), ...(entrada && pieDe(entrada) && { pie: pieDe(entrada) }), editada: !!e, nueva: !!e?.nueva };
 }
 
 // ruta = null crea una canción nueva. Devuelve la ruta.
@@ -304,7 +434,7 @@ async function importarForo(url) {
 async function olvidarClave() {
   for (const k of Object.keys(localStorage)) {
     const mia = k.startsWith(GUARDADO) && k.slice(GUARDADO.length);
-    if (mia && (!EN_MAC || /^(clave$|base\.|sha\.|importadasEnNube$)/.test(mia))) localStorage.removeItem(k);
+    if (mia && (!EN_MAC || /^(clave$|base\.|sha\.|importadasEnNube$|archivosEnNube$)/.test(mia))) localStorage.removeItem(k);
   }
   if (!EN_MAC) await caches.delete(CAJA);
 }
