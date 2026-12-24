@@ -1,7 +1,7 @@
 "use strict";
 // Guarda la app para abrirla sin internet. Al cambiar cualquier archivo, sube VERSION (y el ?v= de los HTML).
-const VERSION = "app-3";
-const ARCHIVOS = ["./", "index.html", "ver.html", "editor.html", "estilos.css", "ver.css", "editor.css", "busqueda.js", "acordes.js", "ireal.js", "nube.js", "app.js", "ver.js", "editor.js",
+const VERSION = "app-17";
+const ARCHIVOS = ["./", "index.html", "ver.html", "editor.html", "estilos.css", "ver.css", "editor.css", "busqueda.js", "acordes.js", "ritmo.js", "interfaz.js", "ireal.js", "cifra.js", "nube.js", "app.js", "visor.js", "pdf.min.mjs", "pdf.worker.min.mjs", "ver.js", "editor.js",
   "manifest.webmanifest", "icono-192.png", "icono-512.png"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION)

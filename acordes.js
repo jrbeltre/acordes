@@ -12,7 +12,6 @@ const ROMANOS_LETRA = ["I", "II", "III", "IV", "V", "VI", "VII"];
 const ROMANOS = ["I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII"];
 const LETRAS = "CDEFGAB", NATURALES = [0, 2, 4, 5, 7, 9, 11], ALTERACION = { 0: "", 1: "#", 11: "b" };
 const ACORDE = /^[A-GW][b#]?(?:[-+^\dhob#]|sus|add|alt)*(?:\/[A-G][b#]?)?$/;
-const ACORDE_PROPIO = /^(\(?)([A-G][#b]?)((?:maj|dim|aug|sus|add|alt|m|[-+^\dhob#ø°])*)(?:\/([A-G][#b]?))?(\)?)$/;
 const mod = (n, m) => ((n % m) + m) % m;
 
 function el(tag, props = {}, ...hijos) {
@@ -74,13 +73,6 @@ function cambiarAcorde(txt, o, grados) {
   return (m[1] === "W" ? "W" : cambiarNota(m[1], o, grados)) + m[2] + (m[3] ? "/" + cambiarNota(m[3], o, grados) : "");
 }
 
-function cambiarTextoPropio(texto, o, grados) {
-  return texto.split(/(\s+|\|)/).map((tok) => {
-    const m = ACORDE_PROPIO.exec(tok);
-    return m ? m[1] + cambiarNota(m[2], o, grados) + m[3] + (m[4] ? "/" + cambiarNota(m[4], o, grados) : "") + m[5] : tok;
-  }).join("");
-}
-
 // ---------- Dibujo ----------
 function calidad(q) {
   q = q.replaceAll("-^", "m(maj)").replaceAll("^", "maj").replaceAll("-", "m").replaceAll("h", "ø").replaceAll("o", "°");
@@ -98,58 +90,123 @@ function dibujarAcorde(txt) {
           m[3] ? span("bajo", "/" + m[3]) : null];
 }
 
-function dibujarCompas(m, ultimo, o, grados) {
+// Ancho aproximado de un acorde escrito, en letras: en pantalla decide el tamaño y cuánto espacio lleva cada compás.
+const anchoAcorde = (ac) => 0.35 + [...ac.children].reduce((n, x) =>
+  n + (x.matches(".alt") ? 0 : x.textContent.length * (x.matches("sup") ? 0.38 : x.matches(".bajo") ? 0.52 : 0.72)), 0);
+
+// ---------- En qué tiempo entra cada acorde ----------
+// Cuántos tiempos se cuentan: 6/8, 9/8 y 12/8 van de tres en tres; 2/2 se cuenta en 4, para poder ponerle más acordes.
+function pulsosDe(compas) {
+  const [n, d] = (compas || "4/4").split("/").map(Number);
+  return d === 8 && n > 3 && n % 3 === 0 ? n / 3 : d === 2 ? n * 2 : n;
+}
+// En cuántas partes se divide un tiempo: 3 corcheas en 6/8, 9/8 y 12/8; 2 en los demás.
+const partesDe = (compas) => { const [n, d] = (compas || "4/4").split("/").map(Number); return d === 8 && n > 3 && n % 3 === 0 ? 3 : 2; };
+const milesimas = (t) => Math.round(t * 1000) / 1000;
+// Si los acordes no dicen su tiempo, van repartidos parejo (dividiendo el tiempo si no caben). null: son demasiados.
+function repartidos(n, pulsos, partes = 2) {
+  const paso = n <= pulsos ? 1 : n <= partes * pulsos ? 1 / partes : 0;
+  return paso ? Array.from({ length: n }, (_, k) => milesimas(1 + Math.floor(k * pulsos / paso / n + 1e-9) * paso)) : null;
+}
+const conTiempos = (ts, pulsos) => ts.length > 0 && ts.every((t, k) => t >= 1 && t < pulsos + 1 && (!k || t > ts[k - 1]));
+
+// medida = el tiempo del compás (4/4…) que rige aquí; ligado = la última figura del anterior sigue sonando.
+function dibujarCompas(m, ultimo, o, grados, medida, ligado) {
+  const pulsos = pulsosDe(medida), partes = partesDe(medida), n = (m.acordes || []).length, figuras = leerFiguras(m.ritmo);
+  // Con tiempos propios, cada acorde empieza en el suyo y ocupa lo que dura. Las figuras van en la misma escala, debajo.
+  const propios = (m.acordes || []).map((a) => a[2]), puestos = conTiempos(propios, pulsos);
+  const ts = puestos ? propios : (figuras.length && repartidos(n, pulsos, partes)) || [];
+  const cortes = [...ts.map((t) => (t - 1) / pulsos), 1];
+  const durar = (e, parte) => { e.style.flex = `${milesimas(parte)} 1 0px`; return e; };
   const clase = ["m", { "[": "i-doble", "{": "i-rep" }[m.izq], { "]": "d-doble", "}": "d-rep", Z: "d-fin" }[m.der], ultimo && "ult"];
   const marcas = ((m.segno ? "§ " : "") + (m.coda ? "⊕ " : "") + (m.fermata ? "𝄐" : "")).trim();
   const tiempo = m.compas_tiempo && m.compas_tiempo.split("/");
-  return div(clase.filter(Boolean).join(" "),
+  if (ts.length) clase.push("con-tiempo");
+  const compas = div(clase.filter(Boolean).join(" "),
     m.casilla ? div("casilla", m.casilla) : null,
     marcas ? div("marca", marcas) : null,
+    m.sobre ? div("sobre", m.sobre) : null,
     tiempo ? div("tiempo", tiempo[0], el("br"), tiempo[1]) : null,
     m.repite && !m.acordes ? span("rep", "%") : null,
-    ...(m.acordes || []).map(([txt, alt]) => {
+    ...(cortes[0] > 0 && ts.length ? [durar(span("antes"), cortes[0])] : []),
+    ...(m.acordes || []).map(([txt, alt], k) => {
       if (alt && ACORDE.test(alt)) alt = cambiarAcorde(alt, o, grados);
-      return span("ac", alt ? span("alt", "(", ...(ACORDE.test(alt) ? dibujarAcorde(alt) : [alt]), ")") : null,
+      const ac = span("ac", alt ? span("alt", "(", ...(ACORDE.test(alt) ? dibujarAcorde(alt) : [alt]), ")") : null,
         ...dibujarAcorde(cambiarAcorde(txt, o, grados)));
+      return ts.length ? durar(ac, cortes[k + 1] - cortes[k]) : ac;
     }),
+    m.ritmo ? dibujarRitmo(m, medida, ligado) : null,
     m.comentarios ? div("com", m.comentarios.join(" · ")) : null);
+  // Todos los compases miden lo mismo: si hay mucho escrito, se achica la letra (ver ver.css). compas.ancho = lo que ocupa, en letras.
+  const acordes = [...compas.querySelectorAll(".ac")], cada = acordes.map(anchoAcorde), escrito = cada.reduce((a, b) => a + b, 0);
+  const justo = Math.max(0, ...cada.map((w, k) => w * (ts.length ? 1 / (cortes[k + 1] - cortes[k]) : n)));
+  compas.ancho = Math.max(1.6, Math.min(justo, escrito * 1.06));
+  // En el teléfono, si ni achicando se lee, la segunda mitad del compás va en otro renglón, dentro del mismo cuadro.
+  const inicio = cada.map((_, k) => (ts.length ? cortes[k] : k / n)), mitad = inicio.findIndex((x) => x >= 0.499);
+  if (compas.ancho > (puestos ? 7.7 : 6.3) && mitad > 0 && !m.ritmo) {
+    compas.classList.add("lleno");
+    acordes[mitad].before(span("corte"));  // aquí empieza el segundo renglón
+    acordes.forEach((ac, k) => {
+      const base = k < mitad ? 0 : 0.5, fin = k === mitad - 1 || k === n - 1 ? base + 0.5 : inicio[k + 1];
+      ac.style.setProperty("--w", cada[k].toFixed(2));
+      ac.style.setProperty("--w2", milesimas(fin - inicio[k]));
+      if (k === 0 || k === mitad) ac.style.setProperty("--m2", (inicio[k] - base) * 199.8 + "%");
+    });
+    compas.style.setProperty("--ancho2", Math.max(...[cada.slice(0, mitad), cada.slice(mitad)].map((x) => x.reduce((a, b) => a + b, 0))).toFixed(2));
+  }
+  compas.style.setProperty("--ancho", compas.ancho.toFixed(2));
+  return compas;
 }
 
-function dibujarIreal(c, semitonos, grados) {
+// La letra por secciones. El tono va arriba solo al imprimir; en pantalla está en la barra.
+function dibujarLetra(c, semitonos) {
+  const t = leerTono(c.tono);
+  return div("hoja letra", el("h1", {}, c.titulo), div("sub", c.compositor || c.artista || ""),
+    t ? div("meta", span("tono", "Tono: " + nombreTono(t.pc + semitonos, t.menor))) : null,
+    ...partirLetra(c.letra).map((s) => el("section", { className: "estrofa" }, s.nombre ? el("h2", {}, s.nombre) : null,
+      ...s.lineas.map((l) => el("p", { textContent: l || "\u00a0" })))));
+}
+
+// El único dibujo de los acordes: lo usan Ver, el editor y la hoja impresa.
+function dibujarCancion(c, semitonos, grados) {
   const t = leerTono(c.tono);
   if (!t) { semitonos = 0; grados = false; }
   const o = ortografia(c.tono, semitonos), filas = [];
+  let medida = "", ligado = false;
   for (const m of c.compases) {
     const fila = filas.at(-1);
     if (!fila || fila.length === 4 || m.seccion) filas.push([m]); else fila.push(m);
   }
   // Altura de fila según cuántas haya, para que quepa en una página.
+  const figuras = !c.compases.some((m) => m.ritmo) ? 0 : c.compases.some((m) => m.ritmo && m.comentarios?.length) ? 52 : 40;  // lo que ocupan debajo (ver.css)
   const gap = filas.length <= 16 ? 8 : 4;
-  const alto = Math.max(26, Math.min(52, Math.floor(860 / Math.max(filas.length, 1)) - gap));
+  const alto = Math.max(26, Math.min(52, Math.floor(860 / Math.max(filas.length, 1)) - gap - figuras));
   const hoja = div("hoja",
     el("h1", {}, c.titulo), div("sub", c.compositor || ""),
     div("meta", span("tono", "Tono: " + nombreTono(o.tonica, o.menor) + (grados ? " · en grados" : "")),
       c.estilo ? el("span", {}, c.estilo) : null, c.tempo && c.tempo !== "0" ? el("span", {}, "♩ = " + c.tempo) : null),
-    ...filas.map((fila) => div("fila", div("sec", fila[0].seccion ? el("b", {}, fila[0].seccion) : null),
-      ...fila.map((m, k) => dibujarCompas(m, k === fila.length - 1, o, grados)))),
+    ...filas.map((fila) => {
+      const sec = div("sec", fila[0].seccion ? el("b", {}, fila[0].seccion) : null), compases = fila.map((m, k) => {
+        const e = dibujarCompas(m, k === fila.length - 1, o, grados, medida = m.compas_tiempo || medida, ligado);
+        ligado = !!leerFiguras(m.ritmo).at(-1)?.liga;
+        return e;
+      });
+      const nota = (fila[0].comentarios || []).join(" · ");
+      if (fila[0].seccion && nota.length > 14) {  // no cabe en un compás: en pantalla va al lado del nombre de la sección
+        sec.append(span("nota", nota));
+        compases[0].classList.add("nota-arriba");
+      }
+      return div("fila", sec, ...compases);
+    }),
+    c.pie ? div("pie", c.pie) : null,
     div("pie", "§ = segno · ⊕ = coda · % = repetir el compás anterior"));
   hoja.style.setProperty("--alto", alto + "px");
   hoja.style.setProperty("--ac", Math.max(13, Math.min(21, Math.round(alto * 0.42))) + "px");
   hoja.style.setProperty("--gap", gap + "px");
+  // Un mismo tamaño de letra para casi toda la canción: el que le sirve a 8 de cada 10 compases. Solo los más cargados van más chicos.
+  const anchos = [...hoja.querySelectorAll(".m")].map((e) => e.ancho).sort((a, b) => a - b);
+  hoja.style.setProperty("--tipico", Math.min(4.6, anchos[Math.floor(anchos.length * 0.8)] || 2).toFixed(2));
+  hoja.style.setProperty("--filas", filas.length);  // en pantalla, el alto sale de lo que quede libre (ver.css)
+  hoja.style.setProperty("--secciones", filas.filter((f) => f[0].seccion).length);
   return hoja;
 }
-
-function dibujarPropia(c, semitonos, grados) {
-  const o = ortografia(c.tono, semitonos);
-  return div("hoja propia",
-    el("h1", {}, c.titulo), div("sub", c.artista || ""),
-    div("meta", span("tono", "Tono: " + nombreTono(o.tonica, o.menor) + (grados ? " · en grados" : "")),
-      c.tempo_ritmo ? el("span", {}, c.tempo_ritmo) : null),
-    ...(c.secciones || []).map((s) => div("seccion", el("h2", {}, s.nombre || ""),
-      div("compases", ...cambiarTextoPropio(s.acordes || "", o, grados).split("|").map((x) => x.trim()).filter(Boolean)
-        .map((x) => el("div", {}, x))),
-      s.pista ? div("pista", s.pista) : null)),
-    div("pie", [c.estructura && "Estructura: " + c.estructura, c.nota].filter(Boolean).join(" · ")));
-}
-
-const dibujarCancion = (c, semitonos, grados) => (c.compases ? dibujarIreal : dibujarPropia)(c, semitonos, grados);

@@ -1,65 +1,170 @@
 /* Mismo estilo que ireal_a_pdf.py y visor.py */
 @page { size: Letter; margin: 12mm 12mm; }
-body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #111; background: #fff; margin: 0; }
-h1 { font-size: 26px; margin: 0; }
-.sub { font-size: 13px; color: #444; margin: 2px 0 8px; }
+:root { --tinta: #111; --tenue: #444; --gris: #555; --papel: #fff; --raya: #ddd; }
+body.ver { margin: 0; background: var(--papel); }
+#cancion, #cuadricula, #hoja-letra { font-family: -apple-system, Helvetica, Arial, sans-serif; line-height: normal; color: var(--tinta); }
+.hoja, .hoja * { box-sizing: content-box; }
+.hoja h1 { font-size: 26px; margin: 0; }
+.sub { font-size: 13px; color: var(--tenue); margin: 2px 0 8px; }
 .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.meta span { border: 1.5px solid #111; border-radius: 6px; padding: 2px 9px; font-size: 13px; }
-.meta .tono { font-weight: 700; background: #111; color: #fff; }
+.meta span { border: 1.5px solid var(--tinta); border-radius: 6px; padding: 2px 9px; font-size: 13px; }
+.meta .tono { font-weight: 700; background: var(--tinta); color: var(--papel); }
 .fila { display: grid; grid-template-columns: 42px repeat(4, 1fr); margin-top: var(--gap); }
 .sec { font-weight: 800; font-size: 11px; align-self: start; margin-top: 4px; }
-.sec b { display: inline-block; border: 1.8px solid #111; padding: 0 4px; min-width: 12px; text-align: center; }
-.m { position: relative; height: var(--alto); border-left: 1.5px solid #111; display: flex;
+.sec b { display: inline-block; border: 1.8px solid var(--tinta); padding: 0 4px; min-width: 12px; text-align: center; }
+.m { position: relative; height: var(--alto); border-left: 1.5px solid var(--tinta); display: flex;
      align-items: center; justify-content: space-around; padding: 0 10px 0 8px; }
-.m.ult { border-right: 1.5px solid #111; }
-.m.i-doble, .m.i-rep { border-left: 4.5px double #111; }
-.m.d-doble, .m.d-rep { border-right: 4.5px double #111; }
-.m.d-fin { border-right: 5px solid #111; }
+.m.ult { border-right: 1.5px solid var(--tinta); }
+.m.i-doble, .m.i-rep { border-left: 4.5px double var(--tinta); }
+.m.d-doble, .m.d-rep { border-right: 4.5px double var(--tinta); }
+.m.d-fin { border-right: 5px solid var(--tinta); }
 .m.i-rep::before { content: ":"; position: absolute; left: 2px; font-weight: 900; font-size: 20px; }
 .m.d-rep::after { content: ":"; position: absolute; right: 2px; font-weight: 900; font-size: 20px; }
-.ac { font-size: var(--ac); white-space: nowrap; text-align: center; line-height: 1; }
+/* Cada acorde empieza en su tiempo y ocupa lo que dura; si es largo, empuja al siguiente en vez de montarse. */
+/* Espacio para lo que va pegado a las barras: el 4/4 y los puntos de repetición. */
+.m { container-type: inline-size; --antes: 8px; --luego: 6px; padding: 0 var(--luego) 0 var(--antes); }
+.m:has(.tiempo) { --antes: 24px; }
+.m.i-rep { --antes: 12px; }
+.m.i-rep:has(.tiempo) { --antes: 28px; }
+.m.i-rep .tiempo { left: 12px; }
+.m.d-rep { --luego: 11px; }
+.m .ac { flex: 1 1 0; text-align: left; }
+.m .ac::after { content: ""; display: inline-block; width: .3em; }  /* para que dos acordes nunca se toquen */
+.m .rep { margin: auto; }
+.ac { font-size: min(var(--ac), 98cqi / var(--ancho, 2)); white-space: nowrap; text-align: center; line-height: 1; }
 .raiz { font-weight: 700; }
 .ac sup { font-size: .6em; font-weight: 600; }
 .bajo { font-size: .75em; font-weight: 600; }
-.alt { display: block; font-size: .5em; color: #555; margin-bottom: 2px; }
+.alt { display: block; font-size: .5em; color: var(--gris); margin-bottom: 2px; }
 .rep { font-size: 26px; font-weight: 700; }
-.casilla { position: absolute; top: -2px; left: -1px; right: 30%; border-top: 1.5px solid #111;
-           border-left: 1.5px solid #111; height: 7px; font-size: 10px; padding-left: 3px; }
+.casilla { position: absolute; top: -2px; left: -1px; right: 30%; border-top: 1.5px solid var(--tinta);
+           border-left: 1.5px solid var(--tinta); height: 7px; font-size: 10px; padding-left: 3px; }
 .marca { position: absolute; top: -3px; left: 14px; font-size: 13px; font-weight: 700; }
+.corte { display: none; }
+/* «Corte», «Play»… arriba del compás */
+.sobre { position: absolute; top: -2px; left: 8px; font-size: 10px; font-weight: 800; font-style: italic; line-height: 1; }
+.marca ~ .sobre, .casilla ~ .sobre { left: 30px; }
 .tiempo { position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
           font-size: 11px; font-weight: 800; line-height: .95; text-align: center; }
 .com { position: absolute; bottom: -1px; left: 6px; right: 2px; font-size: 9.5px; font-style: italic;
-       color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pie { font-size: 10px; color: #777; margin-top: 12px; }
-.seccion { margin-top: 12px; }
-.seccion h2 { font-size: 14px; margin: 0 0 4px; }
-.compases { display: grid; grid-template-columns: repeat(4, 1fr); border-left: 1.5px solid #111; }
-.compases div { border-right: 1.5px solid #111; border-bottom: 1px solid #ddd; padding: 8px 6px;
-                font-size: 19px; font-weight: 700; text-align: center; }
-.pista { font-size: 12px; color: #555; font-style: italic; margin-top: 3px; }
-.propia .pie { font-size: 12px; color: #555; margin-top: 14px; }
+       color: var(--tenue-com, #333); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Figuras rítmicas: debajo del acorde, en toda la línea a la misma altura. */
+.ritmo { position: absolute; left: var(--antes, 8px); right: var(--luego, 10px); bottom: 3px; height: 40px; }
+.ritmo svg { display: block; }
+.ritmo.entero { display: grid; place-items: center; }
+/* Las figuras se achican hasta caber: --k va de 0 a 1 (tan(atan2()) divide dos medidas). Se achican hacia la línea de las cabezas. */
+.ritmo { container-type: inline-size; }
+.ancha { display: none !important; }
+@container (min-width: 120px) { .ancha { display: block !important; } .angosta { display: none !important; } }
+.ritmo svg { --k: min(1, tan(atan2(100cqi, var(--px, 1px)))); }
+.ritmo .fig { transform: translateY(calc(30px * (1 - var(--k)))) scale(var(--k)); }
+.ritmo .barra-union { transform: translate(calc(10.5px * var(--k)), calc(30px * (1 - var(--k)))) scale(1, var(--k)); }
+/* Si la canción lleva ritmo, todos sus compases son igual de altos, lleven figuras o no. */
+.hoja:has(.ritmo) .m { height: calc(var(--alto) + 40px); padding-bottom: 40px; box-sizing: border-box; }
+.hoja:has(.ritmo ~ .com) .m { height: calc(var(--alto) + 52px); padding-bottom: 52px; }
+.hoja:has(.ritmo ~ .com) .ritmo { bottom: 13px; }
+.hoja:has(.ritmo) .tiempo { top: calc((100% - 40px) / 2); }
+.hoja:has(.ritmo ~ .com) .tiempo { top: calc((100% - 53px) / 2); }
+.pie { font-size: 10px; color: var(--gris-claro, #777); margin-top: 12px; }
+.estrofa { margin: 0 0 1.1em; break-inside: avoid; }
+.estrofa h2 { font-size: 13px; margin: 0 0 2px; }
+.estrofa p { margin: 0; font-size: 15px; line-height: 1.4; padding-left: 1.2em; text-indent: -1.2em; }  /* si una línea no cabe, sigue un poco más adentro */
+img.archivo { display: block; max-width: 100%; margin: 0 auto; }
+.sec .nota { display: none; }
+@media print {
+  .cab, #controles { display: none !important; }
+  .hoja + .hoja { break-before: page; }
+  img.archivo { max-height: 250mm; }
+}
 
-.barra { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 0 0 12px; font-size: 14px; }
-.barra a { border: 1px solid #bbb; border-radius: 6px; padding: 3px 8px; color: #111; text-decoration: none; }
-.barra a.si, .barra button.si { background: #111; color: #fff; border-color: #111; font-weight: 700; }
-.barra button { border: 1px solid #bbb; border-radius: 6px; padding: 3px 8px; color: #111; background: #fff;
-                font: inherit; cursor: pointer; }
-.barra .sep { width: 12px; }
-.barra .eti { color: #555; margin-right: 2px; }
-@media print { .barra { display: none; } }
-@media screen { body { max-width: 900px; margin: 12px auto; padding: 0 16px; } }
+/* Tamaño de letra normal de la canción: sale del ancho de un compás, igual para todos (se registra para poder heredarlo ya medido). */
+@property --base { syntax: "<length>"; inherits: true; initial-value: 18px; }
 
+/* ---------- En pantalla: se lee de lejos y casi siempre cabe entera ---------- */
 @media screen {
-  body { padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); margin: 0 auto; }
+  :root { --papel: var(--panel); }
+  body.ver { padding: env(safe-area-inset-top, 0px) 0 0; }
+  .ver .cab { position: sticky; top: 0; z-index: 2; padding-left: calc(8px + var(--izq)); padding-right: calc(8px + var(--der)); }
+  .ver .cab h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .ver .cab .sutil { font-size: .8125rem; line-height: 1.25; }
+  .ver .cab [aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+  #cancion { max-width: 1100px; margin: 0 auto; padding: 4px calc(12px + var(--der)) calc(96px + var(--pie)) calc(12px + var(--izq)); }
+  .una .hoja h1, .una .hoja .sub, .una .meta .tono { display: none; }  /* ya están en las barras */
+  .meta { gap: 0 12px; margin: 6px 0 0; }
+  .meta span { border: 0; padding: 0; color: var(--tenue); }
+  .meta .tono { background: none; color: var(--tinta); }
+  .pie { font-size: .75rem; color: var(--gris); }
+  .hoja { --renglon: clamp(46px, calc((100dvh - 204px - var(--secciones, 0) * 20px) / var(--filas, 8) - 6px - var(--arriba, 0px)), 92px); }
+  .hoja + .hoja { margin-top: 48px; }
+  .hoja { container-type: inline-size; }
+  .fila { --base: calc((25cqi - 12px) / max(var(--tipico, 3), 2.6)); grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6px; }
+  .sec { grid-column: 1 / -1; font-size: .8125rem; line-height: 16px; margin: 2px 0 2px; }
+  .sec:empty { display: none; }
+  .sec b { border: 0; padding: 0; color: var(--acento); }
+  .sec .nota { display: inline; margin-left: 10px; font-weight: 400; font-style: italic; color: var(--tenue); }
+  .nota-arriba .com { display: none; }
+  .m { height: var(--renglon); min-width: 0; box-sizing: border-box !important; }
+  .m .ac { font-size: min(var(--renglon) * .42, var(--base), 98cqi / var(--ancho, 2), var(--letra-tope, 27px)); }
+  .hoja:has(.ritmo) .m { height: calc(clamp(46px, var(--renglon) - 30px, 60px) + 40px + var(--arriba, 0px)); padding-bottom: 42px; }
+  .hoja:has(.ritmo ~ .com) .m { height: calc(clamp(46px, var(--renglon) - 30px, 60px) + 54px + var(--arriba, 0px)); padding-bottom: 56px; }
+  .hoja:has(.ritmo ~ .com) .ritmo { bottom: 15px; }
+  .com { font-size: .6875rem; bottom: 1px; }
+  /* Los signos de arriba (§, ⊕, calderón, «Corte») tienen su franja: todos los compases bajan igual y no pisan al acorde. */
+  .marca { font-size: .875rem; line-height: 1; top: 0; }
+  .hoja:has(.marca, .sobre) { --arriba: 8px; }
+  .hoja:has(.marca, .sobre) .m { padding-top: 13px; }
+  .hoja:has(.marca, .sobre):not(:has(.ritmo)) .m { height: calc(var(--renglon) + var(--arriba)); }
+  .hoja:has(.marca, .sobre) .tiempo { margin-top: 6px; }
+  .sobre { top: 1px; font-size: .75rem; color: var(--acento); }
+  .alt { font-size: max(.5em, 10px); }
+  iframe.archivo { display: block; width: 100%; height: calc(100dvh - 180px); border: 1px solid var(--borde); }
+
+  /* PDF: la hoja usa todo el espacio entre las dos barras */
+  #cancion.con-pdf { max-width: none; padding: 4px calc(4px + var(--der)) calc(84px + var(--pie)) calc(4px + var(--izq)); }
+  .visor-pdf { display: flex; justify-content: center; align-items: flex-start; gap: 8px; }
+  .visor-pdf:not([data-modo=seguido]) { cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .visor-pdf[data-modo=seguido] { flex-direction: column; align-items: center; }
+  .visor-pdf .pagina { flex: none; background: #fff; color: #444; box-shadow: 0 0 0 1px var(--borde); display: grid; place-items: center; overflow: hidden; }
+  .visor-pdf .pagina canvas { display: block; width: 100%; height: 100%; }
+  .con-pdf:has([data-modo=una], [data-modo=dos]) { padding-bottom: 0 !important; }
+  .ver .modos { display: flex; flex: none; border: 1px solid var(--borde); border-radius: var(--radio); overflow: hidden; }
+  .ver .modos button { border: 0; border-radius: 0; padding: 0; width: 44px; }
+  .ver .modos button + button { border-left: 1px solid var(--borde); }
+  #controles .pagina-actual { display: flex; flex-direction: column; align-items: center; min-width: 76px; font-size: 1.125rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  #controles .pagina-actual small { font-size: .6875rem; font-weight: 500; color: var(--sutil); }
+
+  /* Letra: grande, para leerla de lejos */
+  .letra { max-width: 34em; margin: 0 auto; font-size: var(--letra, 20px); padding-top: 8px; }
+  .letra .meta { display: none; }
+  .estrofa h2 { font-size: max(.8125rem, .62em); color: var(--acento); margin-bottom: 2px; }
+  .estrofa p { font-size: 1em; line-height: 1.45; overflow-wrap: anywhere; }
+  .vacia { display: grid; justify-items: center; gap: 12px; padding-top: 18dvh; text-align: center; color: var(--tenue); }
+
+  /* Abajo, al alcance del pulgar: canción anterior, tono y canción siguiente. */
+  #controles { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: center; gap: 6px; padding: 8px calc(8px + var(--der)) calc(8px + var(--pie)) calc(8px + var(--izq)); background: var(--panel); border-top: 1px solid var(--borde); }
+  #controles:empty { display: none; }
+  #controles button { min-height: 56px; min-width: 54px; }
+  #controles .paso { flex: 1 1 0; padding: 0 8px; min-width: 0; max-width: 340px; font-weight: 500; }
+  #controles .paso span { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #controles .tono-actual { flex-direction: column; gap: 0; min-width: 76px; font-size: 1.375rem; font-weight: 700; line-height: 1.1; color: var(--acento); }
+  #controles .tono-actual small { font-size: .6875rem; font-weight: 500; color: var(--sutil); }
 }
-@media screen and (max-width: 600px) {
-  body { padding-left: 8px; padding-right: 8px; }
-  .barra a, .barra button { padding: 8px 10px; }
-  .fila { grid-template-columns: 20px repeat(4, minmax(0, 1fr)); }
-  .sec b { padding: 0 2px; min-width: 9px; }
-  .m { padding: 0 3px; }
-  .ac { font-size: min(var(--ac), 4vw); }
-  .compases div { font-size: 15px; padding: 8px 2px; }
+@media screen and (max-width: 699px) {
+  .m.lleno { flex-wrap: wrap; align-content: center; justify-content: flex-start; row-gap: 1.5px; }
+  .m.lleno .corte { display: block; flex: 0 0 100%; height: 0; }
+  .m.lleno .antes { display: none; }
+  .m.lleno .ac::after { width: .25em; }
+  .m.lleno .ac { flex: var(--w2) 1 0px !important; margin-left: min(var(--m2, 0px), max(0px, 100cqi - var(--w) * 1em)); font-size: min(var(--renglon) * .32, var(--base), 98cqi / var(--ancho2, 3)); }
+  .ver .cab [aria-pressed] ~ .solo-icono { display: none; }  /* con Letra y Grados no cabe; imprimir también está en «PDF», en la lista */
+  .ver .cab .sutil { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
-@media print { .hoja + .hoja { break-before: page; } }
-@media screen { .hoja + .hoja { margin-top: 48px; } }
+@media screen and (min-width: 700px) {
+  .hoja { --letra-tope: 34px; }
+  #controles .paso.antes { justify-content: flex-start; }
+  #controles .paso.despues { justify-content: flex-end; }
+  #controles .paso span { display: block; }
+  #cancion { padding-left: calc(24px + var(--izq)); padding-right: calc(24px + var(--der)); }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root { --tinta: #f2f4f8; --tenue: #b6bfcd; --tenue-com: #c3cbd8; --gris: #a6b0c0; --gris-claro: #a6b0c0; --raya: #2b323e; }
+}

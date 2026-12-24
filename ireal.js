@@ -1,20 +1,20 @@
 "use strict";
 // Leer canciones de iReal Pro en el navegador (lo mismo que ireal_a_pdf.py) y revisar lo que guarda el editor.
-// Un compás «corto» trae solo lo que no está vacío, y sus acordes son [txt] o [txt, alt].
+// Un compás «corto» trae solo lo que no está vacío, y sus acordes son [txt], [txt, alt] o [txt, alt, t] (t = tiempo en que entra).
 
 const ENLACE = /irealb(?:ook)?:\/\/[^\s"'<>]+/g;
-const COMPAS_VACIO = { izq: "|", der: "|", seccion: "", compas_tiempo: "", casilla: "", segno: false, coda: false, fermata: false, repite: false };
+const COMPAS_VACIO = { izq: "|", der: "|", seccion: "", compas_tiempo: "", casilla: "", segno: false, coda: false, fermata: false, repite: false, ritmo: "", sobre: "" };
 
 function acortar(m) {
   const r = {};
   for (const [k, vacio] of Object.entries(COMPAS_VACIO)) if (m[k] && m[k] !== vacio) r[k] = m[k];
   if (m.comentarios?.length) r.comentarios = [...m.comentarios];
-  if (m.acordes?.length) r.acordes = m.acordes.map((a) => (a.alt ? [a.txt, a.alt] : [a.txt]));
+  if (m.acordes?.length) r.acordes = m.acordes.map((a) => (a.t ? [a.txt, a.alt || "", a.t] : a.alt ? [a.txt, a.alt] : [a.txt]));
   return r;
 }
 
 const alargar = (m) => ({ ...COMPAS_VACIO, ...m, comentarios: [...(m.comentarios || [])],
-  acordes: (m.acordes || []).map(([txt, alt = ""]) => ({ txt, alt })) });
+  acordes: (m.acordes || []).map(([txt, alt = "", t]) => ({ txt, alt, ...(t && { t }) })) });
 
 // Como unquote de Python: no se cae si hay un «%» suelto.
 const descifrar = (s) => s.replace(/(?:%[0-9a-f]{2})+/gi, (t) => new TextDecoder("utf-8", { ignoreBOM: true })
@@ -123,7 +123,27 @@ function aCompases(musica) {
   return compases.map(acortar);
 }
 
+// ---------- Letra: texto normal, con el nombre de cada sección en su línea, entre corchetes ----------
+function partirLetra(texto) {
+  const secciones = [];
+  for (const linea of (texto || "").split("\n")) {
+    const m = /^\s*\[([^\]]+)\]\s*$/.exec(linea);
+    if (m) secciones.push({ nombre: m[1].trim(), lineas: [] });
+    else if (secciones.length || linea.trim()) {
+      if (!secciones.length) secciones.push({ nombre: "", lineas: [] });
+      secciones.at(-1).lineas.push(linea.trim());
+    }
+  }
+  for (const s of secciones) while (s.lineas.length && !s.lineas.at(-1)) s.lineas.pop();
+  return secciones;
+}
+
+// «Verso 2» se canta con los acordes de «Verso».
+const mismaSeccion = (a, b) => a.replace(/ \d+$/, "").toLowerCase() === b.replace(/ \d+$/, "").toLowerCase();
+
 // ---------- Editor: las mismas reglas que ediciones.py ----------
+// Figuras rítmicas: «4 8 8~ r4», «R» (ver ritmo.js).
+const RITMO = /^(?:R|r?(?:1|2|4|8|16|32)\.{0,2}~?\^?(?: r?(?:1|2|4|8|16|32)\.{0,2}~?\^?){0,63})$/;
 class ErrorEdicion extends Error {}
 
 function revisarCancion(d) {
@@ -136,15 +156,20 @@ function revisarCancion(d) {
   if (!/^[A-G][b#]?-?$/.test(d.tono)) throw new ErrorEdicion("Elige el tono raíz de la canción.");
   if (!d.compases.length) throw new ErrorEdicion("La canción necesita al menos un compás.");
   if (d.compases.length > 500) throw new ErrorEdicion("Son demasiados compases (máximo 500).");
-  return { titulo, compositor: texto(d.compositor, 120, "Artista"), estilo: texto(d.estilo, 60, "Estilo"),
+  if ((d.letra || "").length > 20000) throw new ErrorEdicion("La letra es demasiado larga (máximo 20,000 caracteres).");
+  const letra = (d.letra || "").replace(/\r\n?/g, "\n").trim();
+  return { titulo, ...(letra && { letra }), compositor: texto(d.compositor, 120, "Artista"), estilo: texto(d.estilo, 60, "Estilo"),
     tempo: texto(d.tempo, 10, "Tempo"), tono: d.tono, compases: d.compases.map((m, i) => {
       const n = i + 1;
+      const conTiempo = m.acordes.every((a) => typeof a.t === "number" && a.t >= 1 && a.t < 17);  // todos o ninguno
+      m = { ...m, sobre: texto(m.sobre || "", 12, `indicación del compás ${n}`) };  // «Corte», «Play»…: va arriba del compás
+      if (m.ritmo && !RITMO.test(m.ritmo)) throw new ErrorEdicion(`Revisa el ritmo del compás ${n}.`);
       if (m.acordes.length > 8) throw new ErrorEdicion(`El compás ${n} tiene demasiados acordes (máximo 8).`);
       return acortar({ ...m, seccion: texto(m.seccion, 20, `sección del compás ${n}`),
         comentarios: m.comentarios.map((c) => texto(c, 120, `comentario del compás ${n}`)).filter(Boolean),
         acordes: m.acordes.map((a) => {
           if (a.txt !== "N.C." && !ACORDE.test(a.txt)) throw new ErrorEdicion(`El compás ${n} tiene un acorde que no entiendo: «${a.txt.slice(0, 20)}».`);
-          return { txt: a.txt, alt: texto(a.alt, 20, `acorde alterno del compás ${n}`) };
+          return { txt: a.txt, alt: texto(a.alt, 20, `acorde alterno del compás ${n}`), ...(conTiempo && { t: milesimas(a.t) }) };
         }) });
     }) };
 }

@@ -3,19 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; frame-src 'self' blob:">
 <meta name="robots" content="noindex">
 <title>Acordes</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="ver.css?v=3">
+<link rel="stylesheet" href="estilos.css?v=17">
+<link rel="stylesheet" href="ver.css?v=17">
 </head>
-<body>
-<nav id="barra" class="barra" aria-label="Opciones"></nav>
+<body class="ver">
+<header id="barra" class="cab"></header>
 <main id="cancion"></main>
-<script src="acordes.js?v=3"></script>
-<script src="ireal.js?v=3"></script>
-<script src="nube.js?v=3"></script>
-<script src="ver.js?v=3"></script>
+<nav id="controles" aria-label="Tono y canciones del setlist"></nav>
+<script src="acordes.js?v=17"></script>
+<script src="ritmo.js?v=17"></script>
+<script src="interfaz.js?v=17"></script>
+<script src="ireal.js?v=17"></script>
+<script src="nube.js?v=17"></script>
+<script src="visor.js?v=17"></script>
+<script src="ver.js?v=17"></script>
 </body>
 </html>

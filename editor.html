@@ -8,40 +8,84 @@
 <title>Editar canción</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="estilos.css?v=3">
-<link rel="stylesheet" href="editor.css?v=3">
+<link rel="stylesheet" href="estilos.css?v=17">
+<link rel="stylesheet" href="ver.css?v=17">
+<link rel="stylesheet" href="editor.css?v=17">
 </head>
-<body>
-<header class="cabecera">
-  <h1 id="titulo-cabecera">Canción nueva</h1>
-  <span id="estado" class="sutil" role="status"></span>
-</header>
-
-<div class="barra" id="barra-superior">
-  <button type="button" data-accion="deshacer" title="Deshacer (Ctrl/Cmd + Z)">Deshacer</button>
+<body class="app editor">
+<header class="cab">
+  <button type="button" class="solo-icono" data-accion="volver" data-icono="volver" title="Volver a la lista" aria-label="Volver a la lista"></button>
+  <div class="cab-texto"><h1 id="titulo-cabecera">Canción nueva</h1></div>
+  <button type="button" class="solo-icono" data-accion="deshacer" data-icono="deshacer" title="Deshacer (Ctrl/Cmd + Z)" aria-label="Deshacer"></button>
+  <button type="button" class="solo-icono" id="mas-opciones" data-icono="puntos" title="Más opciones" aria-label="Más opciones" aria-haspopup="dialog" hidden></button>
   <button type="button" data-accion="guardar" class="principal">Guardar</button>
-  <button type="button" data-accion="volver">Volver a la lista</button>
-  <button type="button" data-accion="original" hidden>Volver al original</button>
-  <button type="button" data-accion="borrar" class="peligro" hidden>Borrar canción</button>
-</div>
+</header>
+<p id="estado" role="status"></p>
 
 <main id="editor">
-  <section class="campos" aria-label="Datos de la canción">
-    <label>Título <input id="campo-titulo" type="text"></label>
-    <label>Artista <input id="campo-artista" type="text"></label>
-    <label>Estilo <input id="campo-estilo" type="text"></label>
-    <label>Tempo <input id="campo-tempo" type="text"></label>
-    <label>Tono raíz <select id="campo-tono"></select></label>
-    <p class="ayuda">Cambiar el tono raíz no cambia los acordes: solo indica en qué tono está la canción, para transportar y ver los grados bien.</p>
-  </section>
+  <div class="partitura">
+    <details id="datos">
+      <summary><span id="resumen-datos"></span></summary>
+      <div class="campos">
+        <label>Título <input id="campo-titulo" type="text" autocomplete="off"></label>
+        <label>Artista <input id="campo-artista" type="text" autocomplete="off"></label>
+        <label>Estilo <input id="campo-estilo" type="text" autocomplete="off"></label>
+        <label>Tempo <input id="campo-tempo" type="text" inputmode="numeric" autocomplete="off"></label>
+        <label>Tono raíz <select id="campo-tono"></select></label>
+        <p class="ayuda sutil">Cambiar el tono raíz no cambia los acordes: solo indica en qué tono está la canción, para transportar y ver los grados bien.</p>
+      </div>
+    </details>
+    <div class="vistas" role="group" aria-label="Qué quieres editar">
+      <button type="button" data-vista="acordes">Acordes</button>
+      <button type="button" data-vista="letra">Letra</button>
+    </div>
+    <section id="vista-letra" aria-label="Letra">
+      <div id="hoja-letra" class="hoja letra"></div>
+      <p id="revision-letra" role="status"></p>
+      <button type="button" id="btn-otra-seccion" data-icono="mas">Sección</button>
+    </section>
+    <section id="cuadricula" class="una" tabindex="0" aria-label="Compases. Flechas para moverte, letras de la A a la G para escribir"></section>
+  </div>
 
-  <section class="hoja" aria-label="Compases">
-    <div id="cuadricula" class="cuadricula"></div>
-  </section>
-
-  <div class="lateral">
-    <section class="teclado" aria-label="Teclado de acordes">
-      <div class="fila-teclas">
+  <div class="muelle" data-panel="acordes">
+    <p id="mensaje" role="status"></p>
+    <section id="panel-seleccion" aria-label="Compases seleccionados">
+      <div class="linea"><p id="tit-seleccion" role="status"></p><button type="button" id="sel-listo">Listo</button></div>
+      <div class="teclas de-3">
+        <button type="button" class="tecla" id="copiar-todo">Copiar todo</button>
+        <button type="button" class="tecla" id="copiar-acordes">Copiar acordes</button>
+        <button type="button" class="tecla" id="copiar-ritmo">Copiar ritmo</button>
+        <button type="button" class="tecla" id="sel-antes" title="Mover un compás antes">‹ Mover</button>
+        <button type="button" class="tecla" id="sel-despues" title="Mover un compás después">Mover ›</button>
+        <button type="button" class="tecla peligro" id="sel-borrar">Borrar</button>
+        <button type="button" class="tecla ancha-toda" id="sel-igual" title="Cada compás seleccionado repite el que tiene antes">% Igual al anterior</button>
+      </div>
+    </section>
+    <div id="pegado" hidden>
+      <span id="tit-pegado"></span>
+      <button type="button" id="pegar-encima" class="principal" title="Pegar sobre este compás y los que siguen">Pegar aquí</button>
+      <button type="button" id="pegar-insertar" title="Agregar los compases copiados después de este">Insertar</button>
+      <button type="button" id="pegar-cerrar" class="solo-icono" title="Olvidar lo copiado" aria-label="Olvidar lo copiado">✕</button>
+    </div>
+    <div id="linea-tiempos">
+      <p id="tit-acordes" class="sutil"></p>
+      <div id="mover" role="group" aria-label="Mover el acorde a otro tiempo">
+        <button type="button" id="mover-antes" class="solo-icono" data-icono="volver" title="Un tiempo antes" aria-label="Mover un tiempo antes"></button>
+        <span>Mover</span>
+        <button type="button" id="mover-despues" class="solo-icono" data-icono="siguiente" title="Un tiempo después" aria-label="Mover un tiempo después"></button>
+      </div>
+      <button type="button" id="btn-igual" title="Este compás repite el anterior">% Igual al anterior</button>
+      <button type="button" id="btn-medios" title="Mostrar también los medios tiempos">1 y 2 y</button>
+    </div>
+    <div id="acordes-compas" role="group" aria-label="Tiempos de este compás"></div>
+    <div class="pestanas" role="group" aria-label="Qué quieres cambiar">
+      <button type="button" data-panel-ir="acordes">Acordes</button>
+      <button type="button" data-panel-ir="calidad">Calidad</button>
+      <button type="button" data-panel-ir="ritmo">Ritmo</button>
+      <button type="button" data-panel-ir="compas">Compás</button>
+    </div>
+    <section class="panel" id="panel-acordes" aria-label="Teclado de acordes">
+      <div class="teclas de-7">
         <button type="button" class="tecla nota" data-nota="C">C</button>
         <button type="button" class="tecla nota" data-nota="D">D</button>
         <button type="button" class="tecla nota" data-nota="E">E</button>
@@ -50,19 +94,26 @@
         <button type="button" class="tecla nota" data-nota="A">A</button>
         <button type="button" class="tecla nota" data-nota="B">B</button>
       </div>
-      <div class="fila-teclas">
-        <button type="button" class="tecla" id="btn-bemol" title="Bemol a la nota">b</button>
-        <button type="button" class="tecla" id="btn-sostenido" title="Sostenido a la nota">#</button>
-        <button type="button" class="tecla" id="btn-barra" title="La siguiente nota es el bajo">/</button>
+      <div class="teclas de-7b">
+        <button type="button" class="tecla" id="btn-bemol" title="Bemol a la nota" aria-label="Bemol">b</button>
+        <button type="button" class="tecla" id="btn-sostenido" title="Sostenido a la nota" aria-label="Sostenido">#</button>
+        <button type="button" class="tecla" id="btn-barra" title="La siguiente nota es el bajo" aria-label="Bajo: la siguiente nota es el bajo">/</button>
         <button type="button" class="tecla" id="btn-nc" title="Sin acorde">N.C.</button>
-        <button type="button" class="tecla" id="btn-quitar" title="Quitar el último acorde" aria-label="Quitar el último acorde">⌫</button>
-        <button type="button" class="tecla" id="btn-siguiente" title="Ir al siguiente compás (Enter)">Siguiente ›</button>
+        <button type="button" class="tecla" id="btn-quitar" title="Quitar el acorde marcado" aria-label="Quitar el acorde marcado">⌫</button>
+        <button type="button" class="tecla nuevo-compas" id="btn-insertar-antes" title="Agregar un compás antes" aria-label="Agregar un compás antes">+ Compás <span>antes</span></button>
+        <button type="button" class="tecla nuevo-compas" id="btn-insertar-despues" title="Agregar un compás después" aria-label="Agregar un compás después">+ Compás <span>después</span></button>
       </div>
-      <div class="fila-teclas" aria-label="Escribir calidad">
-        <button type="button" class="tecla" data-tecla="-">-</button>
-        <button type="button" class="tecla" data-tecla="o">o</button>
+      <div id="comunes" class="tira" role="group" aria-label="Calidades más usadas"></div>
+    </section>
+    <section class="panel" id="panel-calidad" aria-label="Calidad del acorde marcado">
+      <h2>Calidad del acorde marcado</h2>
+      <div id="calidades" class="teclas auto" role="group" aria-label="Todas las calidades"></div>
+      <h2>Escribirla a mano</h2>
+      <div class="teclas auto" role="group" aria-label="Escribir la calidad">
+        <button type="button" class="tecla" data-tecla="-">m</button>
+        <button type="button" class="tecla" data-tecla="o">°</button>
         <button type="button" class="tecla" data-tecla="h">ø</button>
-        <button type="button" class="tecla" data-tecla="^">Δ</button>
+        <button type="button" class="tecla" data-tecla="^">maj</button>
         <button type="button" class="tecla" data-tecla="+">+</button>
         <button type="button" class="tecla" data-tecla="1">1</button>
         <button type="button" class="tecla" data-tecla="2">2</button>
@@ -77,57 +128,47 @@
         <button type="button" class="tecla" data-tecla="add">add</button>
         <button type="button" class="tecla" data-tecla="alt">alt</button>
       </div>
-      <details class="mas">
-        <summary>Calidades del acorde</summary>
-        <div id="calidades" class="calidades"></div>
-      </details>
-      <p id="mensaje" class="sutil" role="status"></p>
     </section>
-
-    <section class="herramientas" aria-label="Herramientas del compás">
+    <section class="panel" id="panel-ritmo" aria-label="Ritmo del compás">
+      <div class="linea"><p id="tit-ritmo" class="sutil" role="status"></p><button type="button" id="btn-corte" title="Marca un corte aquí y pone «Play» en el compás que sigue">Corte</button><button type="button" id="mas-ritmo" class="solo-icono" data-icono="puntos" title="Más opciones de ritmo" aria-label="Más opciones de ritmo" aria-haspopup="dialog"></button></div>
+      <div id="figuras-compas" class="tira" role="group" aria-label="Figuras de este compás"></div>
+      <div id="figuras" class="teclas de-6" role="group" aria-label="Escribir una figura"></div>
+      <div id="signos" class="teclas de-5" role="group" aria-label="Cambiar la figura"></div>
+    </section>
+    <section class="panel" id="panel-compas" aria-label="Herramientas del compás">
       <h2 id="tit-compas">Compás 1 de 8</h2>
-      <label>Sección
-        <input id="sel-seccion" type="text" list="lista-secciones" maxlength="16">
-      </label>
-      <datalist id="lista-secciones"></datalist>
-      <label>Compás
-        <select id="sel-compas"></select>
-      </label>
-      <label>Barra izquierda
-        <select id="sel-izq"></select>
-      </label>
-      <label>Barra derecha
-        <select id="sel-der"></select>
-      </label>
-      <label>Casilla
-        <select id="sel-casilla"></select>
-      </label>
-      <div class="fila-teclas">
-        <label class="chk"><input type="checkbox" id="chk-segno"> Segno §</label>
-        <label class="chk"><input type="checkbox" id="chk-coda"> Coda ⊕</label>
-        <label class="chk"><input type="checkbox" id="chk-fermata"> Fermata 𝄐</label>
-      </div>
-      <button type="button" id="btn-repite" aria-pressed="false">% Repetir compás</button>
-      <label>Comentario
-        <input id="inp-comentario" type="text" maxlength="60">
-      </label>
-      <div class="fila-teclas">
-        <button type="button" id="btn-insertar-antes">Insertar compás antes</button>
-        <button type="button" id="btn-insertar-despues">Insertar compás después</button>
+      <div class="teclas acciones-compas">
+        <button type="button" id="btn-varios">Seleccionar varios</button>
+        <button type="button" id="btn-juntar">Juntar con el siguiente</button>
+        <button type="button" id="btn-separar">Separar acordes</button>
+        <button type="button" id="btn-repite" aria-pressed="false">% Igual al anterior</button>
         <button type="button" id="btn-borrar-compas" class="peligro">Borrar compás</button>
+      </div>
+      <div class="datos-compas">
+        <label>Sección <input id="sel-seccion" type="text" list="lista-secciones" maxlength="16" autocomplete="off"></label>
+        <label>Tiempo <select id="sel-compas"></select></label>
+        <label>Barra izquierda <select id="sel-izq"></select></label>
+        <label>Barra derecha <select id="sel-der"></select></label>
+        <label>Casilla <select id="sel-casilla"></select></label>
+        <label>Arriba del compás <input id="inp-sobre" type="text" list="lista-sobre" maxlength="12" autocomplete="off"></label>
+        <label>Comentario <input id="inp-comentario" type="text" maxlength="60" autocomplete="off"></label>
+      </div>
+      <datalist id="lista-secciones"></datalist>
+      <datalist id="lista-sobre"></datalist>
+      <div class="marcas-compas">
+        <label class="marcar"><input type="checkbox" id="chk-segno"> Segno §</label>
+        <label class="marcar"><input type="checkbox" id="chk-coda"> Coda ⊕</label>
+        <label class="marcar"><input type="checkbox" id="chk-fermata"> Fermata 𝄐</label>
       </div>
     </section>
   </div>
 </main>
 
-<div class="barra" id="barra-inferior">
-  <button type="button" data-accion="guardar" class="principal">Guardar</button>
-  <button type="button" data-accion="volver">Volver a la lista</button>
-</div>
-
-<script src="acordes.js?v=3"></script>
-<script src="ireal.js?v=3"></script>
-<script src="nube.js?v=3"></script>
-<script src="editor.js?v=3"></script>
+<script src="acordes.js?v=17"></script>
+<script src="ritmo.js?v=17"></script>
+<script src="interfaz.js?v=17"></script>
+<script src="ireal.js?v=17"></script>
+<script src="nube.js?v=17"></script>
+<script src="editor.js?v=17"></script>
 </body>
 </html>
