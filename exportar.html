@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://litterbox.catbox.moe; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#171c24" media="(prefers-color-scheme: dark)">
@@ -26,12 +26,14 @@
   .fila-botones { display: flex; flex-wrap: wrap; gap: 8px; }
   .ayuda { line-height: 1.45; }
   code { font-family: ui-monospace, Menlo, monospace; font-size: .875rem; }
+  .resultado { display: grid; gap: 8px; }
+  #enlace { font-family: ui-monospace, Menlo, monospace; font-size: .875rem; }
 </style>
 </head>
 <body>
 <div class="pagina">
   <a class="boton volver" href="index.html">← Volver a la app</a>
-  <h1>Exportar playlists a GitHub</h1>
+  <h1>Pasar playlists a la Mac</h1>
 
   <section class="panel" aria-labelledby="titulo-playlists">
     <h2 id="titulo-playlists">Playlists guardadas en este equipo</h2>
@@ -41,6 +43,27 @@
       <button id="marcar-todas" type="button">Marcar todas</button>
       <button id="desmarcar-todas" type="button">Desmarcar todas</button>
     </div>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-enlace">
+    <h2 id="titulo-enlace">Subir a la Mac</h2>
+    <p class="sutil">Sube las playlists marcadas a un enlace temporal que caduca en 1 hora. Si no marcas ninguna, sube todas. Sin cuenta ni clave.</p>
+    <button id="subir-enlace" type="button" class="principal">Subir mis playlists</button>
+    <p id="estado-enlace" class="sutil" role="status" aria-live="polite"></p>
+    <div id="resultado-enlace" class="resultado" hidden>
+      <label for="enlace">Enlace (pégalo en el chat)
+        <input id="enlace" type="text" readonly aria-label="Enlace (pégalo en el chat)">
+      </label>
+      <button id="copiar-enlace" type="button">Copiar enlace</button>
+      <p id="estado-copia" class="sutil" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-descargar">
+    <h2 id="titulo-descargar">Descargar archivo</h2>
+    <p class="sutil">Se descarga un archivo con las playlists marcadas. Si no marcas ninguna, se descargan todas.</p>
+    <button id="descargar" type="button">Descargar mis playlists</button>
+    <p id="estado-descarga" class="sutil" role="status" aria-live="polite"></p>
   </section>
 
   <section class="panel" aria-labelledby="titulo-clave">
@@ -55,9 +78,9 @@
   </section>
 
   <section class="panel" aria-labelledby="titulo-subir">
-    <h2 id="titulo-subir">Subir</h2>
-    <p class="sutil">Se suben solo las playlists marcadas. Las que ya están en GitHub y no marques se quedan igual.</p>
-    <button id="subir" type="button" class="principal">Subir las seleccionadas a GitHub</button>
+    <h2 id="titulo-subir">Subir a GitHub (opcional)</h2>
+    <p class="sutil">Si tienes clave de GitHub, se suben solo las playlists marcadas. Las que ya están en GitHub y no marques se quedan igual.</p>
+    <button id="subir" type="button">Subir las seleccionadas a GitHub</button>
     <p id="estado" class="sutil" role="status" aria-live="polite"></p>
   </section>
 </div>
@@ -67,6 +90,10 @@ const API = "https://api.github.com/repos/jrbeltre/acordes-datos/contents/playli
 
 const $ = (id) => document.getElementById(id);
 const estado = (texto) => { $("estado").textContent = texto; };
+const estadoDescarga = (texto) => { $("estado-descarga").textContent = texto; };
+const estadoEnlace = (texto) => { $("estado-enlace").textContent = texto; };
+const estadoCopia = (texto) => { $("estado-copia").textContent = texto; };
+const API_ENLACE = "https://litterbox.catbox.moe/resources/internals/api.php";
 
 function el(tag, props = {}, ...hijos) {
   const nodo = document.createElement(tag);
@@ -206,6 +233,87 @@ async function subirASeleccionadas(seleccionadas, clave) {
 // ---------- Acciones ----------
 $("marcar-todas").addEventListener("click", () => { for (const c of cajas) c.checked = true; });
 $("desmarcar-todas").addEventListener("click", () => { for (const c of cajas) c.checked = false; });
+
+function elegirPlaylists() {
+  const { lista, error } = leerLocales();
+  if (error) return { elegidas: [], error };
+  const marcadas = lista.filter((p, i) => cajas[i] && cajas[i].checked);
+  return { elegidas: marcadas.length > 0 ? marcadas : lista, error: "" };
+}
+
+function blobPlaylists(lista) {
+  return new Blob([JSON.stringify(lista, null, 1)], { type: "application/json" });
+}
+
+$("subir-enlace").addEventListener("click", async () => {
+  const boton = $("subir-enlace");
+  if (boton.disabled) return;
+  $("resultado-enlace").hidden = true;
+  estadoCopia("");
+  try {
+    const { elegidas, error } = elegirPlaylists();
+    if (error) { estadoEnlace(error); return; }
+    if (elegidas.length === 0) { estadoEnlace("No hay playlists en este equipo para subir."); return; }
+    boton.disabled = true;
+    estadoEnlace("Subiendo…");
+    const blob = blobPlaylists(elegidas);
+    const archivo = typeof File === "function" ? new File([blob], "playlists-tablet.json", { type: "application/json" }) : blob;
+    const datos = new FormData();
+    datos.append("reqtype", "fileupload");
+    datos.append("time", "1h");
+    datos.append("fileToUpload", archivo, "playlists-tablet.json");
+    let r;
+    try {
+      r = await fetch(API_ENLACE, { method: "POST", body: datos });
+    } catch { throw new Error("Sin internet"); }
+    if (!r.ok) throw new Error("No se pudo subir el enlace. Intenta de nuevo o usa «Descargar mis playlists».");
+    const url = (await r.text()).trim();
+    if (!url.startsWith("https://")) throw new Error("No se pudo subir el enlace. Intenta de nuevo o usa «Descargar mis playlists».");
+    $("enlace").value = url;
+    $("resultado-enlace").hidden = false;
+    estadoEnlace(`Listo: subiste ${elegidas.length} playlists. Copia el enlace y pégamelo en el chat. Caduca en 1 hora.`);
+  } catch (e) {
+    $("resultado-enlace").hidden = true;
+    const msg = e && e.message ? e.message : "No se pudo subir el enlace.";
+    estadoEnlace(msg.includes("Descargar") ? msg : `${msg} Usa «Descargar mis playlists» como alternativa.`);
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+$("copiar-enlace").addEventListener("click", async () => {
+  const url = $("enlace").value;
+  if (!url) { estadoCopia("Copia el enlace de arriba"); return; }
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error();
+    await navigator.clipboard.writeText(url);
+    estadoCopia("Copiado");
+  } catch {
+    try { $("enlace").focus(); $("enlace").select(); } catch {}
+    estadoCopia("Copia el enlace de arriba");
+  }
+});
+
+$("descargar").addEventListener("click", () => {
+  try {
+    const { elegidas, error } = elegirPlaylists();
+    if (error) { estadoDescarga(error); return; }
+    if (elegidas.length === 0) { estadoDescarga("No hay playlists en este equipo para descargar."); return; }
+    const blob = blobPlaylists(elegidas);
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = "playlists-tablet.json";
+    enlace.hidden = true;
+    document.body.append(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    estadoDescarga(`Descargado playlists-tablet.json (${elegidas.length} playlists). Compártelo a tu correo y pásamelo en la Mac.`);
+  } catch (e) {
+    estadoDescarga(e && e.message ? e.message : "No se pudo descargar el archivo.");
+  }
+});
 
 $("subir").addEventListener("click", async () => {
   const boton = $("subir");
