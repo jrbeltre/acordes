@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es-DO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171c24" media="(prefers-color-scheme: dark)">
+<title>Exportar playlists</title>
+<link rel="stylesheet" href="estilos.css?v=17">
+<style>
+  body { padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+  .pagina { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+  .pagina h1 { margin: 0; font-size: 1.375rem; line-height: 1.25; }
+  .volver { justify-self: start; }
+  .panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+  .panel h2 { margin: 0; font-size: 1.0625rem; line-height: 1.25; }
+  .lista-playlists { list-style: none; margin: 0; padding: 0; display: grid; }
+  .lista-playlists > li { border-bottom: 1px solid var(--borde); }
+  .lista-playlists > li:last-child { border-bottom: 0; }
+  .lista-playlists label.marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; }
+  .texto-playlist { display: grid; gap: 1px; min-width: 0; flex: 1; }
+  .nombre-playlist { overflow-wrap: anywhere; }
+  .cuenta-playlist { color: var(--sutil); font-size: .8125rem; }
+  .fila-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ayuda { line-height: 1.45; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: .875rem; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <a class="boton volver" href="index.html">← Volver a la app</a>
+  <h1>Exportar playlists a GitHub</h1>
+
+  <section class="panel" aria-labelledby="titulo-playlists">
+    <h2 id="titulo-playlists">Playlists guardadas en este equipo</h2>
+    <p id="sin-playlists" class="sutil" hidden></p>
+    <ul id="lista-playlists" class="lista-playlists" aria-labelledby="titulo-playlists"></ul>
+    <div class="fila-botones">
+      <button id="marcar-todas" type="button">Marcar todas</button>
+      <button id="desmarcar-todas" type="button">Desmarcar todas</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-clave">
+    <h2 id="titulo-clave">Clave de GitHub</h2>
+    <p id="clave-guardada" class="sutil" hidden>Usando la clave guardada en este equipo.</p>
+    <div id="pedir-clave" hidden>
+      <label for="clave">Clave de GitHub
+        <input id="clave" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="ayuda-clave">
+      </label>
+      <p id="ayuda-clave" class="sutil ayuda">Crea un token en GitHub (Settings → Developer settings → Personal access tokens → Fine-grained tokens) con permiso <strong>Contents: Read and write</strong> sobre el repositorio privado <code>jrbeltre/acordes-datos</code>. Pégalo aquí: no se guarda en este equipo.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="titulo-subir">
+    <h2 id="titulo-subir">Subir</h2>
+    <p class="sutil">Se suben solo las playlists marcadas. Las que ya están en GitHub y no marques se quedan igual.</p>
+    <button id="subir" type="button" class="principal">Subir las seleccionadas a GitHub</button>
+    <p id="estado" class="sutil" role="status" aria-live="polite"></p>
+  </section>
+</div>
+<script>
+"use strict";
+const API = "https://api.github.com/repos/jrbeltre/acordes-datos/contents/playlists-tablet.json";
+
+const $ = (id) => document.getElementById(id);
+const estado = (texto) => { $("estado").textContent = texto; };
+
+function el(tag, props = {}, ...hijos) {
+  const nodo = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "text") nodo.textContent = v;
+    else if (k === "class") nodo.className = v;
+    else if (k === "checked") nodo.checked = v;
+    else if (k === "id") nodo.id = v;
+    else if (k === "type") nodo.type = v;
+    else if (k === "hidden") nodo.hidden = v;
+    else if (k.startsWith("data-") || k.startsWith("aria-")) nodo.setAttribute(k, v);
+    else nodo[k] = v;
+  }
+  for (const h of hijos) if (h != null) nodo.append(h);
+  return nodo;
+}
+
+// ---------- Playlists locales ----------
+let playlists = [];
+let cajas = [];
+
+function leerLocales() {
+  try {
+    const crudo = localStorage.getItem("acordes.playlists");
+    if (crudo === null) return { lista: [], error: "" };
+    const datos = JSON.parse(crudo);
+    if (!Array.isArray(datos)) return { lista: [], error: "No se pudieron leer las playlists: los datos guardados en este equipo están dañados." };
+    return { lista: datos, error: "" };
+  } catch {
+    return { lista: [], error: "No se pudieron leer las playlists: los datos guardados en este equipo están dañados." };
+  }
+}
+
+function cuantas(n) { return n === 1 ? "1 canción" : `${n} canciones`; }
+
+function pintarPlaylists() {
+  const { lista, error } = leerLocales();
+  playlists = lista;
+  cajas = [];
+  $("lista-playlists").replaceChildren();
+  const aviso = $("sin-playlists");
+  if (error) { aviso.textContent = error; aviso.hidden = false; return; }
+  if (lista.length === 0) { aviso.textContent = "No hay playlists guardadas en este equipo."; aviso.hidden = false; }
+  else aviso.hidden = true;
+  lista.forEach((p, i) => {
+    const nombre = p && typeof p.nombre === "string" && p.nombre.trim() ? p.nombre : "Playlist sin nombre";
+    const items = p && Array.isArray(p.items) ? p.items : [];
+    const check = el("input", { type: "checkbox", id: "pl-" + i });
+    cajas.push(check);
+    const caja = el("label", { class: "marcar", htmlFor: "pl-" + i },
+      check,
+      el("span", { class: "texto-playlist" },
+        el("span", { class: "nombre-playlist", text: nombre }),
+        el("span", { class: "cuenta-playlist", text: cuantas(items.length) })));
+    $("lista-playlists").append(el("li", {}, caja));
+  });
+}
+
+function pintarClave() {
+  const guardada = !!localStorage.getItem("acordes.clave");
+  $("clave-guardada").hidden = !guardada;
+  $("pedir-clave").hidden = guardada;
+}
+
+// ---------- Base64 con UTF-8 ----------
+const aBase64 = (s) => btoa(Array.from(new TextEncoder().encode(s), (x) => String.fromCharCode(x)).join(""));
+function deBase64(b64) {
+  const bin = atob(b64.replace(/\s/g, ""));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+// ---------- GitHub ----------
+async function leerRemoto(clave) {
+  let r;
+  try {
+    r = await fetch(API, { cache: "no-store", headers: { Authorization: "Bearer " + clave, Accept: "application/vnd.github+json" } });
+  } catch { throw new Error("Sin internet"); }
+  if (r.status === 404) return { lista: [], sha: null, existia: false };
+  if (r.status === 401) throw new Error("La clave no sirve o se venció");
+  if (r.status === 403) throw new Error("La clave no tiene permiso sobre acordes-datos");
+  if (!r.ok) throw new Error("GitHub respondió " + r.status);
+  let datos;
+  try { datos = await r.json(); } catch { throw new Error("GitHub respondió algo que no se pudo leer"); }
+  let lista = [];
+  if (typeof datos.content === "string" && datos.content.trim()) {
+    try {
+      const parsed = JSON.parse(deBase64(datos.content));
+      if (!Array.isArray(parsed)) throw new Error();
+      lista = parsed;
+    } catch { throw new Error("El archivo playlists-tablet.json de GitHub no se pudo leer"); }
+  }
+  return { lista, sha: datos.sha || null, existia: !!datos.sha };
+}
+
+function fusionar(remota, seleccionadas) {
+  const final = remota.slice();
+  for (const sel of seleccionadas) {
+    const i = sel && sel.id != null ? final.findIndex((p) => p && p.id === sel.id) : -1;
+    if (i >= 0) final[i] = sel; else final.push(sel);
+  }
+  return final;
+}
+
+async function enviar(final, remoto, clave) {
+  const cuerpo = {
+    message: remoto.existia ? "Actualizar playlists-tablet.json" : "Agregar playlists-tablet.json",
+    content: aBase64(JSON.stringify(final)),
+    ...(remoto.sha && { sha: remoto.sha }),
+  };
+  try {
+    return await fetch(API, {
+      method: "PUT", cache: "no-store",
+      headers: { Authorization: "Bearer " + clave, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+      body: JSON.stringify(cuerpo),
+    });
+  } catch { throw new Error("Sin internet"); }
+}
+
+function revisarRespuesta(r) {
+  if (r.status === 401) throw new Error("La clave no sirve o se venció");
+  if (r.status === 403 || r.status === 404) throw new Error("La clave no tiene permiso sobre acordes-datos");
+  if (!r.ok) throw new Error("GitHub respondió " + r.status);
+}
+
+async function subirASeleccionadas(seleccionadas, clave) {
+  let remoto = await leerRemoto(clave);
+  let r = await enviar(fusionar(remoto.lista, seleccionadas), remoto, clave);
+  if (r.status === 409 || r.status === 422) {
+    remoto = await leerRemoto(clave);
+    r = await enviar(fusionar(remoto.lista, seleccionadas), remoto, clave);
+    if (r.status === 409 || r.status === 422) throw new Error("No se pudo subir: otro equipo cambió el archivo al mismo tiempo. Intenta de nuevo.");
+  }
+  revisarRespuesta(r);
+}
+
+// ---------- Acciones ----------
+$("marcar-todas").addEventListener("click", () => { for (const c of cajas) c.checked = true; });
+$("desmarcar-todas").addEventListener("click", () => { for (const c of cajas) c.checked = false; });
+
+$("subir").addEventListener("click", async () => {
+  const boton = $("subir");
+  if (boton.disabled) return;
+  const seleccionadas = playlists.filter((p, i) => cajas[i] && cajas[i].checked);
+  if (seleccionadas.length === 0) { estado("Marca al menos una playlist."); return; }
+  let clave = localStorage.getItem("acordes.clave");
+  const campo = $("clave");
+  if (!clave) {
+    clave = campo ? campo.value.trim() : "";
+    if (!clave) { estado("Pega tu clave de GitHub."); if (campo) campo.focus(); return; }
+  }
+  boton.disabled = true;
+  estado("Subiendo…");
+  try {
+    await subirASeleccionadas(seleccionadas, clave);
+    estado(`Listo: subiste ${seleccionadas.length} playlists a GitHub. En la Mac corre python3 scripts/bajar-playlists-tablet.py`);
+    if (campo && !$("pedir-clave").hidden) campo.value = "";
+  } catch (e) {
+    estado(e && e.message ? e.message : "Algo salió mal");
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+pintarPlaylists();
+pintarClave();
+</script>
+</body>
+</html>
